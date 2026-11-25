@@ -1242,15 +1242,38 @@ def build_parser():
     return ap
 
 
+# The verbs whose trailing text is optional (a nargs="*" positional).
+OPTIONAL_TEXT_VERBS = ("note", "status", "title")
+
+
+def parse_argv(ap, argv):
+    """parse_args, with `VERB NAME --option -- TEXT` read the same way on
+    every Python. Before 3.13 argparse hands a nargs="*" positional its
+    (empty) match as soon as NAME is consumed, so text after a later option
+    and `--` came out as "unrecognized arguments" (`title x --json -- hi`,
+    which is what the shim sends). For those verbs the part before `--` is
+    parsed alone and the part after it is the text, word for word what
+    argparse does from 3.13 on."""
+    if argv and argv[0] in OPTIONAL_TEXT_VERBS and "--" in argv:
+        cut = argv.index("--")
+        a, tail = ap.parse_args(argv[:cut]), argv[cut + 1:]
+        if a.name is None and tail:  # status: NAME itself is optional
+            a.name, tail = tail[0], tail[1:]
+        a.text = list(a.text or []) + tail
+        return a
+    return ap.parse_args(argv)
+
+
 def main(argv=None):
     ap = build_parser()
-    a = ap.parse_args(argv)  # argparse exits 2 on bad usage
+    argv = list(sys.argv[1:] if argv is None else argv)
+    a = parse_argv(ap, argv)  # argparse exits 2 on bad usage
     t0 = time.time()
     # `log` reads the file: its own lines stay at VERBOSE, so the default
     # view is not a list of the times you looked at it.
     reading = a.verb == "log"
     (log_verbose if reading else log_info)("verb", verb=a.verb,
-                                           args=list(sys.argv[1:] if argv is None else argv), cwd=os.getcwd())
+                                           args=argv, cwd=os.getcwd())
     try:
         rc = a.fn(a)
     except UserError as e:
