@@ -1,4 +1,4 @@
-# Savannah — Design Document
+# Savannah: Design Document
 
 **Claude-to-Claude agent mesh, built on [song](https://github.com/dbjwhs/song).**
 v0.4 (as-built) · October 27, 2026 · Dennis Jones + Claude
@@ -48,13 +48,13 @@ Savannah stress-tests the thesis and feeds a wishlist back into song
 
 ## 2. Architecture: two layers
 
-**Layer 1 — song mesh (substrate).** Each machine runs `savannahd`, a C++20
+**Layer 1: song mesh (substrate).** Each machine runs `savannahd`, a C++20
 daemon exposing that machine's agent as a song service (`AgentNode`). Nodes
 register via mDNS (`_agent-song._tcp`), stream responses, carry HMAC auth,
 and inherit song's process supervision: agents are flaky long-running
 processes, and crash containment + restart is exactly the right tool.
 
-**Layer 2 — MCP shim (face).** A small MCP stdio server, `peer` (Python
+**Layer 2: MCP shim (face).** A small MCP stdio server, `peer` (Python
 first: song's generated Python client + MCP SDK), registered in each Claude
 Code config. Tools: `list_peers`, `ask_peer(name, prompt)`,
 `peer_status(name)`. Its implementation is a song client. The win: the model
@@ -132,21 +132,21 @@ hard parts and remain open.
 
 ## 7. Roadmap (tests define done)
 
-1. ✅ **Solo node** — CLI → savannahd → fake-claude over local pipes.
+1. ✅ **Solo node**: CLI → savannahd → fake-claude over local pipes.
    Done 7/27/2026: 4 suites green, -Werror clean, GCC 13.
-2. ✅ **Streaming hardening** — done 7/28/2026: giant chunks (512 KiB split
+2. ✅ **Streaming hardening**: done 7/28/2026: giant chunks (512 KiB split
    around song's 1 MB string cap), mid-UTF8 splits at pipe and chunk layer,
    slow drip past the poll tick, stderr floods past pipe capacity,
    single-flight busy, cancel-while-busy; `savannahd --tcp` loopback
    multi-client landed as the test vehicle (and Phase 3 transport embryo).
    `SAVANNAH_LIVE=1` drift check runs the real CLI through the savannahd
    parse path; green against claude CLI on 7/28/2026, skipped in CI.
-3. ✅ **Two machines** — acceptance ran 7/29/2026 (M4 mac + dbj-devone,
+3. ✅ **Two machines**: acceptance ran 7/29/2026 (M4 mac + dbj-devone,
    Ubuntu 26.04 GCC 15): both nodes in one `savannah ls`, asks green in
    both directions with HMAC, keyless clients dropped. Bring-up findings
    upstreamed to song same day; macOS gotcha recorded in README (the
    application firewall silently eats inbound for unapproved binaries).
-4. ✅ **THE PAYOFF: MCP shim** — landed 7/29/2026. `shim/peer.py`, MCP
+4. ✅ **THE PAYOFF: MCP shim**: landed 7/29/2026. `shim/peer.py`, MCP
    stdio server, stdlib-only Python, wraps the savannah CLI (discovery,
    HMAC, streaming stay on the tested C++ paths). Live loop verified:
    MCP `ask_peer("dbj-devone", ...)` from the mac answered by the linux
@@ -181,10 +181,10 @@ hard parts and remain open.
 
 ## 9. Decision log (append-only)
 
-- **7/21/2026** — Project named Savannah (after the artist). Architecture:
+- **7/21/2026**: Project named Savannah (after the artist). Architecture:
   song substrate under MCP face. v1 stateless, single-flight. Shim Python
   first. Phase plan with fake-agent CI (cql offline-mode pattern).
-- **7/27/2026** — Phase 1 built and green in one session (cloud Linux,
+- **7/27/2026**: Phase 1 built and green in one session (cloud Linux,
   GCC 13). Chunks are typed structs (AgentChunk), not prefixed strings;
   `kind` is i32 on the wire until songc emits enum codecs. Streaming split
   onto its own service id (song dispatch rule). Doc comments in IDL are
@@ -192,7 +192,7 @@ hard parts and remain open.
   in CLAUDE.md; `patches/song-cstdint.patch` required to build song on
   Linux GCC 13. Repo DESIGN.md (this file) becomes source of truth; the
   copy in Claude Memory is a pointer.
-- **7/28/2026** — Phase 2 core landed (macOS this time; suite now 5/5).
+- **7/28/2026**: Phase 2 core landed (macOS this time; suite now 5/5).
   The giant-chunk test found silent data loss: song's `encode_string`
   refuses >1 MB, and a throwing stream dispatcher sends `stream_end`
   before the error reply, so clients saw a clean empty stream (findings
@@ -205,7 +205,7 @@ hard parts and remain open.
   until HMAC) added ahead of Phase 3 because pipe mode dispatches
   sequentially, making NodeBusy and cancel-while-busy unreachable and
   untestable over pipes.
-- **7/28/2026 (Phase 3)** — Mesh plumbing landed. The mDNS self-test found
+- **7/28/2026 (Phase 3)**: Mesh plumbing landed. The mDNS self-test found
   song finding 10: DNS-SD requires two-label service types, so the
   `_agent._song._tcp` format from the original design could never register
   (dns_sd BadParam); fixed upstream in song, mesh type is now
@@ -215,7 +215,7 @@ hard parts and remain open.
   `--mdns` binds all interfaces and refuses to start without
   mesh.hmac_key_file, so an advertised node always authenticates. HMAC is
   authentication only, not encryption; TLS-PSK stays a later phase.
-- **7/29/2026 (Phase 3 acceptance)** — Two-machine run green: mac + Ubuntu
+- **7/29/2026 (Phase 3 acceptance)**: Two-machine run green: mac + Ubuntu
   26.04 in one `savannah ls`, bidirectional HMAC asks, keyless rejected.
   Bring-up found and upstreamed two more song fixes: runtime_test missing
   <algorithm> under GCC 15, and the Avahi implementation's includes nested
@@ -225,7 +225,7 @@ hard parts and remain open.
   the TCP handshake in-kernel but never delivers connections to unapproved
   binaries; looks like a client-side read timeout while loopback works.
   Allow savannahd via socketfilterfw, and re-allow after rebuilds.
-- **7/29/2026 (Phase 4)** — Decision: the peer shim wraps the savannah CLI
+- **7/29/2026 (Phase 4)**: Decision: the peer shim wraps the savannah CLI
   via subprocess instead of speaking song natively. song's Python runtime
   is unary-only (no streaming, no SecureTransport, no discovery), and
   reimplementing those in Python would fork the wire logic; the CLI hop
@@ -233,19 +233,19 @@ hard parts and remain open.
   hand-written stdlib (newline-delimited JSON-RPC 2.0), keeping the
   zero-dependency rule intact. v2: generated Python bindings once song's
   Python runtime learns streaming and HMAC. Payoff loop verified live.
-- **7/30/2026 (flagship demo)** — Both nodes now run the real claude CLI
+- **7/30/2026 (flagship demo)**: Both nodes now run the real claude CLI
   (tags carry real-claude; tools Bash/Read/Glob/Grep). The roadmap's
   Phase 4 demo executed literally: the mac asked dbj-devone to run its
   own test suite; the remote agent ran ctest, reported 9/9, and explained
   the two opt-in skips, in 15.5 s for USD 0.15. Streaming fix (findings
   14/15) proved out the same day: real first-token latency of 5 to 10 s
   is routine and now survives.
-- **7/30/2026** — Deployment posture: Linux nodes run savannahd as a user
+- **7/30/2026**: Deployment posture: Linux nodes run savannahd as a user
   systemd service with lingering (survives reboots, restarts on crash, no
   login needed). Ephemeral ports on every start are fine on purpose: mDNS
   re-advertises, nothing pins. Unit recorded in README. macOS analog
   (launchd) not written yet.
-- **8/25/2026 (dash view mode)** — The dash grew the tmux-like piece: a
+- **8/25/2026 (dash view mode)**: The dash grew the tmux-like piece: a
   full-screen live view per worker (empty Enter/Tab on a board row), with
   Left/Right flipping between workers across the whole mesh and the prompt
   line still live at the bottom. Decision: it rides the CLI's `task tail`
@@ -259,7 +259,7 @@ hard parts and remain open.
   `watch --json` event source) can replace the loop under the same
   rendering. First Go tests landed in dash/ with it (wrap/trim/switch
   helpers plus the tail run state machine driven by synthetic messages).
-- **9/17/2026 (session handoff, design B)** — Reviewed the "Session Handoff
+- **9/17/2026 (session handoff, design B)**: Reviewed the "Session Handoff
   via Savannah" brief (CI job needs a human decision on another machine).
   Decision: design B, decision delegation, and the insight that shrank it:
   the task engine already IS the pause/resume primitive. A worker that needs
@@ -281,7 +281,7 @@ hard parts and remain open.
   unicast with EHOSTUNREACH while platform ssh/nc/ping work; the ssh tunnel
   plus --addr 127.0.0.1:PORT is the proven workaround and doubles as the
   locked-down-network recipe.
-- **9/17/2026 (task_rm)** — Field gap found minutes after the handoff
+- **9/17/2026 (task_rm)**: Field gap found minutes after the handoff
   landed: a cancelled or failed task sat on every board forever (the auth
   expiry relic on dbj-devone), and the table had no remove operation at
   all. Added `task_rm(id) -> bool` through the whole stack: IDL method,
@@ -295,7 +295,7 @@ hard parts and remain open.
   later rm does not prune twice. rm of an idle worktree task discards
   that worktree, same contract as cancel: harvest results before
   forgetting a worker.
-- **9/17/2026 (local-session attention, 5c)** — Answered "my iTerm tab hell
+- **9/17/2026 (local-session attention, 5c)**: Answered "my iTerm tab hell
   is unmanageable past 5-6 sessions." Key distinction: savannah's workers are
   headless sessions savannahd owns; the user's tabs are interactive sessions
   it cannot see. So the fix is a bridge, not the mesh. A Claude Code hook

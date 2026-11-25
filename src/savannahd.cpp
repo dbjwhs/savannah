@@ -1,7 +1,7 @@
 // MIT License
 // Copyright (c) 2026 Dennis B Jones
 //
-// savannahd — one machine's agent, exposed as a song service.
+// savannahd: one machine's agent, exposed as a song service.
 //
 // Phase 1: launched by ServiceManager over local pipes (stdin/stdout wire).
 // With --tcp PORT it serves concurrent clients over loopback TCP instead

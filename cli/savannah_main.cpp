@@ -1,7 +1,7 @@
 // MIT License
 // Copyright (c) 2026 Dennis B Jones
 //
-// savannah — the human's remote control (and the test harness).
+// savannah: the human's remote control (and the test harness).
 //
 //   savannah                       the work board (execs savannah-dash)
 //   savannah mesh [...]            the board with the mesh workers too

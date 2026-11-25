@@ -1,7 +1,7 @@
 // MIT License
 // Copyright (c) 2026 Dennis B Jones
 //
-// task_supervisor.hpp — the persistent-worker half of a savannah node.
+// task_supervisor.hpp: the persistent-worker half of a savannah node.
 //
 // A "task" is a long-lived, resumable claude session bound to a working
 // directory (a git worktree for coding tasks). Unlike ask() (stateless,
@@ -9,7 +9,7 @@
 // task_send drives another turn asynchronously, task_output tails the
 // transcript, task_cancel kills any running turn and prunes the worktree.
 //
-// Authoritative state lives here, in savannahd's own long-lived table —
+// Authoritative state lives here, in savannahd's own long-lived table,
 // deliberately NOT in song objects (which die with the creating connection;
 // see the object-system findings). song classes/properties are layered on
 // later as a live-status push channel; this table stays the source of truth.

@@ -1,7 +1,7 @@
 // MIT License
 // Copyright (c) 2026 Dennis B Jones
 //
-// wire_ids.hpp — mesh service type.
+// wire_ids.hpp: mesh service type.
 //
 // The streaming service-id split (kService_AgentNode_Stream) used to live here
 // because songc could not express it. As of song main 316ccf4 (finding 6)

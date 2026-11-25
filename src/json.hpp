@@ -1,7 +1,7 @@
 // MIT License
 // Copyright (c) 2026 Dennis B Jones
 //
-// json.hpp — minimal hand-written JSON parser.
+// json.hpp: minimal hand-written JSON parser.
 //
 // Exists to read claude's stream-json lines and nothing else. Full value
 // model (null, bool, number, string, array, object), UTF-8 pass-through,

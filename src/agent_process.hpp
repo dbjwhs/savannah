@@ -1,7 +1,7 @@
 // MIT License
 // Copyright (c) 2026 Dennis B Jones
 //
-// agent_process.hpp — spawn and supervise one headless agent invocation.
+// agent_process.hpp: spawn and supervise one headless agent invocation.
 //
 // v1 semantics: fork/exec the configured command, pump stdout lines into a
 // ChunkMapper until EOF, result, timeout, or kill. The child's stderr is
@@ -135,7 +135,7 @@ public:
     /// Blocks until the child is done or timeout_ms expires.
     /// `cancel_flag` checked between reads; when set, child gets SIGKILL.
     /// `cwd`, if non-empty, is the child's working directory (chdir before
-    /// exec) — task workers run inside their git worktree this way.
+    /// exec): task workers run inside their git worktree this way.
     AgentOutcome run(const std::vector<std::string>& argv,
                      std::int64_t timeout_ms,
                      const std::atomic<bool>& cancel_flag,

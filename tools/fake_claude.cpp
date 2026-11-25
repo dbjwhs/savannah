@@ -1,7 +1,7 @@
 // MIT License
 // Copyright (c) 2026 Dennis B Jones
 //
-// fake_claude — a stand-in for `claude -p --output-format stream-json`.
+// fake_claude: a stand-in for `claude -p --output-format stream-json`.
 //
 // Speaks the pinned stream-json subset (see CLAUDE.md) so savannahd cannot
 // tell it from the real thing. Deterministic, token-free, and configurable

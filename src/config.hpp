@@ -1,7 +1,7 @@
 // MIT License
 // Copyright (c) 2026 Dennis B Jones
 //
-// config.hpp — hand-written TOML-subset parser + NodeConfig.
+// config.hpp: hand-written TOML-subset parser + NodeConfig.
 //
 // Supported subset (deliberately small; this is a config file, not a document
 // format): [table] headers, key = value with value one of: "string",

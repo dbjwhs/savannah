@@ -1,7 +1,7 @@
 // MIT License
 // Copyright (c) 2026 Dennis B Jones
 //
-// stream_json.hpp — claude stream-json lines → AgentChunk events.
+// stream_json.hpp: claude stream-json lines → AgentChunk events.
 //
 // Pinned contract (see CLAUDE.md "stream-json contract"):
 //   assistant/text        → TEXT chunk per text block
