@@ -75,6 +75,9 @@ is a one-page visual tour (the board on one machine, the mesh over song, and
 what running across machines still needs). The page is
 `how-savannah-works.html` in this repository, served by GitHub Pages.
 
+**The story:** [docs/why-savannah.md](docs/why-savannah.md) is a draft essay
+on why this was built on song and how code that depends on an LLM is tested.
+
 `DESIGN.md` is the source of truth for architecture and rationale.
 `CLAUDE.md` holds the working conventions and the pinned wire contracts.
 
