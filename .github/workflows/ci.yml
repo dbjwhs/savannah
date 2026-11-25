@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # savannah builds against song (github.com/dbjwhs/song). CI pins the exact
+  # commit so a song change can never turn this repo red or green by itself.
+  # Bump it on purpose, in its own commit.
+  SONG_REF: d8835c631f48494d03c5634e4e93ec91e346b842
+
+defaults:
+  run:
+    shell: bash   # explicit, so every step runs with -eo pipefail
+
+jobs:
+  build-test:
+    name: build + ctest + dash (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      # The two repos sit side by side, the layout the README documents:
+      # savannah's CMake finds song at ../song with no flags.
+      - name: Check out savannah
+        uses: actions/checkout@v7
+        with:
+          path: savannah
+
+      - name: Check out song at the pinned commit
+        uses: actions/checkout@v7
+        with:
+          repository: dbjwhs/song
+          ref: ${{ env.SONG_REF }}
+          path: song
+
+      - name: Install toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          # libssl: song's HMAC on Linux. libavahi-client-dev: song compiles
+          # its mDNS discovery path, so the savannahd built here is the real
+          # mesh-capable binary. No avahi-daemon is started: nothing in this
+          # job advertises on a network (test_mdns stays skipped).
+          sudo apt-get install -y build-essential cmake pkg-config git python3 \
+            libssl-dev libavahi-client-dev
+
+      - name: Set up Go (for the dash)
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: savannah/dash/go.mod
+          cache-dependency-path: savannah/dash/go.sum
+
+      # libsong.a and songc only change when SONG_REF or the runner image
+      # (compiler, system libraries) changes, so both go in the cache key.
+      - name: Runner image id
+        id: image
+        run: echo "id=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the song build
+        id: song-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            song/build/libsong.a
+            song/build/songc
+          key: song-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.id }}-${{ env.SONG_REF }}
+
+      - name: Build song (libsong.a + songc)
+        if: steps.song-cache.outputs.cache-hit != 'true'
+        run: |
+          cmake -S song -B song/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build song/build --target song songc -j
+
+      - name: Configure savannah
+        working-directory: savannah
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Build savannah (-Wall -Wextra -Werror)
+        working-directory: savannah
+        run: cmake --build build -j
+
+      - name: Build the dash
+        working-directory: savannah
+        run: cmake --build build --target dash
+
+      # Every suite runs against fake-claude, the fake it2 and the fake
+      # savannah CLI: no tokens, no network, no iTerm2. SAVANNAH_LIVE and
+      # SAVANNAH_MDNS are deliberately not set, so test_live_schema (real
+      # claude CLI) and test_mdns (advertises on the real network) report
+      # Skipped.
+      - name: Test (ctest)
+        working-directory: savannah
+        run: ctest --test-dir build --output-on-failure | tee ctest.log
+
+      # A skip that nobody asked for is a silent lie (test_task_flight, for
+      # one, skips itself when git is missing). Exactly the two opt-in suites
+      # may skip here.
+      - name: Only the two opt-in suites may skip
+        working-directory: savannah
+        run: |
+          skipped="$(grep -E '\(Skipped\)$' ctest.log | awk '{print $3}' | sort | tr '\n' ' ')"
+          echo "skipped: ${skipped}"
+          if [ "${skipped}" != "test_live_schema test_mdns " ]; then
+            echo "::error::unexpected set of skipped suites: ${skipped}"
+            exit 1
+          fi
+
+      - name: Dash vet and tests (Go)
+        working-directory: savannah/dash
+        run: |
+          go vet ./...
+          go test ./...
