@@ -1,21 +1,74 @@
 # savannah
 
-Claude-to-Claude agent mesh for your LAN. Every machine runs `savannahd`, a
-small C++20 daemon that exposes that machine's headless Claude as a typed,
-streamed, process-supervised service on the [song](https://github.com/dbjwhs/song)
-substrate. An MCP shim (planned, Phase 4) gives stock Claude Code an
-`ask_peer` tool, so one agent can delegate to another mid-task on its own
-judgment. No forked Claude Code, no broker, no cloud relay.
+[![CI](https://github.com/dbjwhs/savannah/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dbjwhs/savannah/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)
+![song pinned in CI](https://img.shields.io/badge/song-d8835c6-lightgrey.svg)
+
+savannah is a Claude-to-Claude agent mesh for a LAN, plus a terminal board
+for the Claude Code sessions on your own machine. Every machine runs
+`savannahd`, a small C++20 daemon that exposes that machine's headless Claude
+(`claude -p`) as a typed, streamed, process-supervised service, found over
+mDNS and authenticated with a shared HMAC key. It exists because one person
+running a dozen Claude Code sessions across two machines ends up as the
+message bus between them; here one agent can hand work to another mid-task,
+on its own judgment. The interesting part is what it stands on and how it is
+tested: the mesh rides [song](https://github.com/dbjwhs/song), a from-scratch
+RPC framework by the same author, stock Claude Code joins through a
+stdlib-only MCP shim (no fork, no broker, no cloud relay), and every code
+path runs in tests against a fake agent, so the suite spends zero tokens.
+
+**song and savannah:** [song](https://github.com/dbjwhs/song) is the RPC
+framework (IDL compiler, binary wire protocol, streaming, mDNS discovery,
+HMAC); savannah is its first real workload, and the 22 song bugs and gaps
+that building it turned up are logged in `CLAUDE.md`, each with the song
+commit that fixed it or the reason it was left.
 
 ```
 Claude Code (A)                          Claude Code (B)
      |  MCP: ask_peer("linux-box", ...)       ^
      v                                        | spawns claude -p per ask
-  peer shim (song client)                savannahd (song service)
+  peer shim (wraps the savannah CLI)     savannahd (song service)
      |                                        ^
      +---- mDNS discovery / HMAC / stream ----+
                     (song wire)
 ```
+
+## Quick start (zero tokens, no Claude needed)
+
+Needs git, CMake 3.16+, a C++20 compiler and python3 (the Python suites;
+tested on 3.12 and 3.15). On Linux also `libssl-dev`, and
+`libavahi-client-dev` if you want mDNS. Nothing below touches your home
+directory or the network beyond the two clones, and song's CMake fetching
+GoogleTest.
+
+```bash
+git clone https://github.com/dbjwhs/song
+git clone https://github.com/dbjwhs/savannah
+cmake -S song -B song/build -DCMAKE_BUILD_TYPE=Release
+cmake --build song/build --target song songc -j
+cd savannah
+cmake -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+cd build
+./savannah ask local "hello savannah" --config cfg_echo.toml
+```
+
+The last command spawns `savannahd` over local pipes, which spawns
+`fake-claude`, and prints:
+
+```
+hello savannah
+[result] {"cost_usd":0.00042,"duration_ms":1234,"is_error":false,"num_turns":1,"subtype":"success"}
+```
+
+(The cost and duration are fake-claude's canned trailer, not a measurement.)
+`ctest` should report 16 suites passed and 2 skipped: `test_live_schema` and
+`test_mdns` are opt-in, see "Tests and CI". The clone above takes song's
+`main`; CI pins song at `d8835c6`, so if a newer song ever breaks the build,
+`git -C song checkout d8835c6` and build song again. The board and the
+installer are under "Build".
 
 **See it as pictures:** [How savannah works](https://dbjwhs.github.io/savannah/how-savannah-works.html)
 is a one-page visual tour (the board on one machine, the mesh over song, and
@@ -65,11 +118,13 @@ what running across machines still needs). The page is
   back, in either direction. Wrong or missing keys are rejected before
   any dispatcher runs.
 - **Deterministic tests, zero tokens**: everything above is covered by
-  seven test suites driven by `fake-claude`, a scenario-driven stand-in
-  that speaks the exact stream-json subset savannahd parses. `ctest` runs
-  the whole mesh locally in a few seconds; the mDNS self-discovery suite
-  is opt-in (`SAVANNAH_MDNS=1`) because it advertises on your real
-  network.
+  18 ctest suites. The mesh suites drive `fake-claude`, a scenario-driven
+  stand-in that speaks the exact stream-json subset savannahd parses; the
+  local tooling runs against a fake `it2`, a fake iTerm2 API socket and
+  throwaway git repos. Two suites are opt-in: mDNS self-discovery
+  (`SAVANNAH_MDNS=1`, it advertises on your real network) and the live
+  schema check (`SAVANNAH_LIVE=1`, it runs the real `claude`). Real counts
+  and timings are in "Tests and CI".
 
 ## What does not work yet
 
@@ -81,7 +136,8 @@ Stated on purpose; this list shrinks phase by phase (see `DESIGN.md`).
 - The real `claude` CLI is never exercised in CI. fake-claude pins the
   stream-json subset; run `SAVANNAH_LIVE=1 ctest --test-dir build -R
   test_live_schema` manually to check the live CLI against it (one tiny
-  prompt, burns a few tokens; skipped otherwise).
+  prompt, burns a few tokens; skipped otherwise). If the real CLI's output
+  drifts, nothing notices until someone runs that.
 - `ask` is stateless: every ask is a fresh `claude -p`. Persistent sessions
   exist in two forms only, and neither flows through `ask`: mesh tasks
   (Phase 5a, `savannah task ...` / `task_*` tools, headless workers that
@@ -89,15 +145,125 @@ Stated on purpose; this list shrinks phase by phase (see `DESIGN.md`).
   `work/`, your own interactive Claude tabs in iTerm2; see below). Nothing
   migrates a session between machines.
 - Single-flight per node. Cancel is SIGKILL, not cooperative.
+- A busy node answers with an error RESULT chunk (`reason: busy`), not a
+  typed wire-level error.
+- The mesh task table lives in savannahd's memory. Restart the daemon and
+  it forgets its tasks; the worktrees and Claude's own transcripts stay on
+  disk, but nothing reattaches them.
 - No cross-node file transfer: prompt out, text back.
 - savannahd delegates tool/workspace restrictions to the claude CLI's own
   flags and supervises the process. It is not a sandbox.
+- Mesh traffic is HMAC-authenticated, not encrypted, with one shared key
+  for the whole mesh: LAN trust only (see "Mesh mode").
+- Tested where it is developed: macOS arm64 and Linux (Ubuntu, GCC 13).
+  CI runs both, but only against the fakes: no real `claude`, no real LAN,
+  no real iTerm2. Those three are exercised by hand.
+- No releases and no packages: every node is built from source.
+
+## Tests and CI
+
+Measured 11/25/2026 on this branch against song at `d8835c6`, from a clean
+build directory. Nothing here is copied from an older run.
+
+| What | Count | How it was measured |
+|------|-------|---------------------|
+| ctest suites | 18: 16 passed, 2 skipped, 0 failed | `ctest --test-dir build` |
+| C++ unit suites | 4 (`test_config`, `test_json`, `test_stream_json`, `test_agent_process`) | the suites that link `savannah_core` and start no daemon |
+| C++ integration suites | 4 (`test_integration_echo`, `test_tcp_flight`, `test_secure`, `test_task_flight`) | each spawns the real `savannahd` with `fake-claude` as its agent |
+| Python suites | 8 (`test_shim`, `test_hook`, `test_install`, `test_work`, `test_restore`, `test_scan`, `test_review`, `test_attach`) | the shim, hook, installer and work CLI run as real processes against fakes |
+| Opt-in suites (Skipped by default) | 2 (`test_live_schema`, `test_mdns`) | exit 77 unless `SAVANNAH_LIVE=1` / `SAVANNAH_MDNS=1` |
+| Assertions in the 16 suites that run | 244 `CHECK` sites (C++), 1,133 `check(` sites (Python) | `grep -c` over `test/`; call sites, not executions |
+| Dash tests (Go, outside ctest) | 127 test functions, all pass | `cd dash && go test -v ./...` |
+| Full `ctest` wall time | 82 s on an M3 Max (macOS, Python 3.15); 52 s in an Ubuntu 24.04 arm64 container (GCC 13.3, Python 3.12.3) | ctest's own total; `test_work` alone is about half |
+| `savannah ask local` round trip, fake agent | 137 ms mean, 13 ms std dev, 100 runs | `hyperfine` on the Quick start command, Debug build, M3 Max |
+
+That last number is the plumbing's whole overhead for one ask: start
+`savannahd`, song handshake, start the agent, stream, tear down. A real ask
+takes seconds of model time, which is why speed was never the reason for
+song here. Unit against integration is this README's own split, by what a
+suite starts; ctest does not label them.
+
+**CI** (`.github/workflows/ci.yml`) runs on every push to `main` and every
+pull request, on `ubuntu-latest` and `macos-latest`:
+
+- checks out song beside savannah at a pinned commit (`d8835c6`), builds
+  `libsong.a` and `songc`, and caches them per runner image and pin;
+- builds savannah with `-Wall -Wextra -Werror`, and the Go dash;
+- runs all of ctest against `fake-claude` and the other fakes, then `go vet`
+  and `go test` for the dash;
+- leaves `SAVANNAH_LIVE` and `SAVANNAH_MDNS` unset, so `test_live_schema`
+  and `test_mdns` report Skipped, and fails the job if any other suite skips.
+
+CI does not run the real `claude` CLI, does not advertise or discover over
+mDNS, and never drives a real iTerm2.
+
+## Design decisions
+
+The choices a reviewer is most likely to ask about. `DESIGN.md` has the
+long form and the dated decision log.
+
+**1. Built on song, not gRPC or HTTP.**
+Rejected: gRPC (protobuf over HTTP/2), or HTTP with JSON and server-sent
+events plus some registry. Why: a node needs a typed streaming contract,
+supervision of a child process, zero-config discovery and shared-key
+authentication, and song has all four in one small library that depends on
+nothing beyond the platform's own crypto and mDNS libraries:
+`idl/agent.song` compiles to the streaming proxy
+and dispatcher, the same service runs over a local pipe (a solo node opens
+no port) or TCP, and mDNS and HMAC are a flag and a key file. gRPC would
+have covered the contract and the streaming and nothing else on that list.
+The honest second reason: song is the author's own framework and savannah
+is its proving ground. The cost was real, 22 findings in a young framework,
+and wire speed was never the point: the model takes seconds, the wire
+microseconds.
+
+**2. Single-flight per node, and cancel is SIGKILL.**
+Rejected: a per-node queue or several concurrent agents; cooperative
+cancellation. Why: one agent per workspace cannot trample another's files,
+and a busy node says so at once (an error trailer) so the caller, usually a
+model, can pick another peer instead of waiting blind. `max_concurrent`
+other than 1 is a config error, not a silent clamp. Kill is the one cancel
+that also works on a hung agent; savannahd then synthesizes the RESULT
+trailer the agent never sent, so every stream still ends the same way.
+Mesh tasks get concurrency the safe way: each bound to its own working
+directory (a git worktree when asked for), single-flight per worker.
+
+**3. An MCP shim that wraps the CLI, so stock Claude Code joins unforked.**
+Rejected: patching Claude Code, or a native song client inside the shim.
+Why: MCP is the extension point Claude Code already has, so the model sees
+`ask_peer` as one more tool and decides for itself when to delegate. The
+shim (`shim/peer.py`) is stdlib Python speaking newline-delimited JSON-RPC
+by hand, and it shells out to the `savannah` CLI, so discovery, HMAC and
+streaming have exactly one implementation, the tested C++ one. The cost is
+a process per tool call.
+
+**4. fake-claude instead of the real CLI, or an in-process mock.**
+Rejected: testing against real `claude` (slow, billed, different every
+run), or mocking the agent inside the daemon (which would skip fork, pipes,
+timeouts and kill, the parts that break). Why: `tools/fake_claude.cpp` is a
+separate executable that speaks the same stream-json bytes, with ten
+scenarios including a hang, a death before the result, garbage lines, a
+4 MiB text block and UTF-8 split mid-codepoint. savannahd cannot tell it
+from the real thing, so supervision is tested for real, deterministically,
+for nothing. The risk this buys, drift from the real CLI, is covered only
+by the opt-in `test_live_schema`.
+
+**5. `ask` is stateless; durable task state lives in the daemon, not in song objects.**
+Rejected: session-carrying asks, or holding tasks as song objects. Why: a
+fresh `claude -p` per ask is a clean context and trivially testable.
+Persistent workers came later as a separate thing (`task_*`,
+`claude --resume` per turn), and their table lives in savannahd because a
+song object dies with the connection that created it (finding 19 in
+`CLAUDE.md`). The cost: that table is in memory, so a daemon restart
+forgets its tasks.
 
 ## Build
 
 Requires CMake 3.16+, a C++20 compiler, and song built as a sibling
-(or pass `-DSONG_ROOT=/path/to/song`). The board needs Go; the work
-sessions need iTerm2 3.5+ on a Mac.
+(or pass `-DSONG_ROOT=/path/to/song`, which is also the way from a git
+worktree of savannah, where `../song` is not the song checkout). The board
+needs Go (the version in `dash/go.mod`); the work sessions need iTerm2 3.5+
+on a Mac.
 
 The short way, on a fresh machine or after every pull:
 
@@ -479,7 +645,8 @@ savannah work new pr-2353 --repo ~/ng/zfs --mode review --target 2353 \
 - iTerm2 on macOS only, 3.5 or newer with its Python API enabled. `it2` is
   iTerm2's own tool; the Terminal seam exists, a tmux implementation does
   not.
-- `it2` costs 200 to 500 ms per call, so a new session takes about two
+- `it2` costs 200 to 500 ms per call (a read-only `it2 session list`
+  measured 223 ms here on 11/25/2026), so a new session takes about two
   seconds to appear.
 - STATE, LAST PROMPT and the join need the hook installed (`python3
   hooks/install.py`); without it every session reads offline.
