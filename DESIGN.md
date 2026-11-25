@@ -7,8 +7,9 @@ landed** (task mesh, session handoff, local-session attention, local work
 sessions). Two-machine acceptance ran 7/29/2026 (both platforms in one
 `savannah ls`, bidirectional HMAC asks); the peer MCP shim landed the same
 day and completed the payoff loop live: MCP tool call on the mac, answer
-streamed back from the linux node. 12 ctest suites plus the dash's Go tests;
-live-CLI and mDNS suites opt-in.
+streamed back from the linux node. 18 ctest suites plus the dash's Go tests
+(counted 11/25/2026); live-CLI and mDNS suites opt-in. CI on GitHub Actions
+since 11/25/2026, song pinned.
 
 > One-liner: Claude Code instances become discoverable peers on your network.
 > Any agent can ask any other agent for help, mid-task, on its own judgment.
@@ -103,10 +104,10 @@ Claude Code (A)                          Claude Code (B)
 |---|---|---|---|
 | `savannahd` | C++20 | song service; forks headless agent; stream-json → typed chunks; single-flight; timeout/cancel/kill | ✅ Phase 1 |
 | `savannah` CLI | C++20 | human remote control + test harness: ask/info/status | ✅ Phase 1 (local pipes) |
-| `fake-claude` | C++20 | deterministic stream-json stand-in, 9 scenarios incl. hang/die/garbage/giant/utf8-split/stderr-flood | ✅ Phase 1+2 |
+| `fake-claude` | C++20 | deterministic stream-json stand-in, 10 scenarios incl. hang/die/garbage/giant/utf8-split/stderr-flood | ✅ Phase 1+2 |
 | config (TOML subset) | C++20 | hand-written; tables, strings, ints, bools, string arrays; nothing more on purpose | ✅ Phase 1 |
 | JSON (subset) | C++20 | hand-written; full value model, \uXXXX + surrogates; exists to read stream-json | ✅ Phase 1 |
-| `peer` MCP shim | Python | list_peers / ask_peer / peer_status over song | Phase 4 |
+| `peer` MCP shim | Python | list_peers / ask_peer / peer_status, plus the task and work tools, through the `savannah` CLI | ✅ Phase 4 |
 
 ## 5. Security and trust model
 
@@ -1218,3 +1219,38 @@ fixes.
    directory), place it, and run the sequence. Docs: work README
    (adopt), dash README (sections, keys, limits), CLAUDE.md.
 
+### 11/25/2026 (the claims checked, and CI)
+
+A pass over the repository before showing it to reviewers: build it clean,
+count what is there, and make every number in the README one that was
+measured that day.
+
+1. **The numbers were stale, not wrong in spirit.** The README said "seven
+   test suites" and "a few seconds"; this file said 12. The count is 18
+   ctest suites (16 run, `test_live_schema` and `test_mdns` opt-in) and a
+   full run is 82 s on an M3 Max, about half of it `test_work`. The README
+   now has a table that says how each number was measured. Its opening
+   still called the MCP shim "planned", four months after it landed.
+2. **CI, with song pinned.** `.github/workflows/ci.yml`: Linux and macOS,
+   song checked out beside savannah at a fixed commit (d8835c6) so the
+   documented sibling layout is the one tested, `libsong.a` and `songc`
+   cached per runner image and pin, the dash built and its Go tests run.
+   Rejected: tracking song's `main` (a song push could turn this repo red
+   with no commit here), and a submodule (one song build serves every
+   consumer; the pin is one line in the workflow). The job fails when any
+   suite other than the two opt-in ones reports Skipped, since
+   `test_task_flight` skips itself without git and a silent skip reads as
+   a pass.
+3. **Running the suites on Linux found a real bug.** In an Ubuntu 24.04
+   container (Python 3.12.3) `test_work` and `test_shim` failed:
+   argparse before 3.13 rejects `VERB NAME --json -- TEXT` when TEXT is a
+   `nargs="*"` positional, and that is the exact form the shim sends for
+   `work_title` and `work_status`. It had been seen on the Mac's Python
+   3.12.0 and filed as an interpreter quirk because ctest picks a newer
+   Homebrew Python. It was a product bug for anyone whose `python3` is
+   3.12 or older. `parse_argv` in `work/savannah_work.py` now splits at
+   `--` itself for `note`, `status` and `title`.
+4. **Limits that were true but unlisted** went into the README: busy is
+   an error chunk, the mesh task table is in memory (a daemon restart
+   forgets its tasks), traffic is authenticated but not encrypted, CI
+   covers the fakes only, there are no releases.

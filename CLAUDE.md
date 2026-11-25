@@ -62,6 +62,19 @@ ctest --test-dir build --output-on-failure
 ctest --test-dir build -R test_json --output-on-failure   # single test
 ```
 
+CI is `.github/workflows/ci.yml` (Linux and macOS): song checked out beside
+savannah at the commit pinned in `SONG_REF`, everything above plus `go vet`
+and `go test` for the dash, and a guard that fails the job when any suite
+other than `test_live_schema` and `test_mdns` skips. Bump `SONG_REF` on
+purpose, in its own commit. In a git worktree of savannah `../song` is not
+the song checkout: pass `-DSONG_ROOT=/path/to/song`.
+
+The work CLI must run on the system `python3` of Ubuntu 24.04 (3.12):
+argparse before 3.13 rejects `VERB NAME --option -- TEXT` for a `nargs="*"`
+positional, so `parse_argv` in `work/savannah_work.py` splits at `--` itself
+for `note`, `status` and `title`. Keep new optional-text verbs in
+`OPTIONAL_TEXT_VERBS`.
+
 `songc` (built from SONG_ROOT) code-generates `generated/savannah.hpp` from
 `idl/agent.song` at build time. Never edit generated code; edit the IDL.
 
@@ -91,7 +104,8 @@ ctest --test-dir build -R test_json --output-on-failure   # single test
 
 fake-claude scenarios (`--scenario NAME`, plus `--chunks N`, `--delay-ms D`,
 `--giant-bytes N`): `echo`, `chunks`, `tool_storm`, `giant_chunk`,
-`die_before_result`, `hang`, `bad_json`, `utf8_split`, `stderr_noise`.
+`die_before_result`, `hang`, `bad_json`, `utf8_split`, `stderr_noise`, and
+`session` (a per-session turn counter, for the task suites).
 CMake writes
 per-scenario savannahd configs (`cfg_<name>.toml`) into the build dir at
 configure time; `test_integration_echo` runs against them, which is why it
