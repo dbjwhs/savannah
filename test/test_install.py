@@ -34,7 +34,8 @@ def main():
     here = os.path.dirname(script)
     tmp = tempfile.mkdtemp(prefix="savannah-install-test-")
     try:
-        # A song that is already built: no clone, no song build.
+        # A song that is already built: no clone, no pull, and the song build
+        # still runs (incremental, so a song changed by hand is picked up).
         built = os.path.join(tmp, "song")
         os.makedirs(os.path.join(built, "build"))
         open(os.path.join(built, "build", "libsong.a"), "w").close()
@@ -46,8 +47,12 @@ def main():
         rc, out, err = run(script, "--song", built, "--bin", bin_dir)
         cmds = commands(out)
         check(rc == 0, f"dry run exits 0 ({rc}, {err.strip()[:200]})")
-        check(not any("clone" in c or "--target song" in c for c in cmds),
-              f"a built song is neither cloned nor rebuilt ({cmds})")
+        check(not any("clone" in c or "pull" in c for c in cmds),
+              f"a built song is neither cloned nor pulled ({cmds})")
+        song_build = [i for i, c in enumerate(cmds) if "--target song songc" in c]
+        check(len(song_build) == 1, f"a built song gets its incremental build ({cmds})")
+        check(song_build and song_build[0] < min(i for i, c in enumerate(cmds) if c.startswith("cmake -B")),
+              f"song is built before savannah is configured ({cmds})")
         check(any(c.startswith("cmake -B") and f"-DSONG_ROOT={built}" in c for c in cmds),
               f"savannah is configured against --song ({cmds})")
         check(any(c.startswith("cmake --build") and "-j" in c and "--target" not in c for c in cmds),

@@ -13,7 +13,8 @@
 #      warns about the optional ones (claude on PATH for naming tabs, iTerm2
 #      for the board's tabs);
 #   2. clones song as a sibling if it is missing and builds libsong.a + songc
-#      when they are missing (or after --pull);
+#      every run (an incremental build: nothing to do when song is current,
+#      a rebuild when its sources moved, by --pull or by hand);
 #   3. configures and builds savannah (Debug unless the build dir already has
 #      a type), then the board (dash/savannah-dash) when go is available;
 #   4. merges the session-status hook into ~/.claude/settings.json
@@ -118,12 +119,11 @@ if [ ! -d "$song" ]; then
 elif [ "$pull" = 1 ]; then
     run git -C "$song" pull --ff-only
 fi
-if [ "$pull" = 1 ] || [ ! -f "$song/build/libsong.a" ] || [ ! -x "$song/build/songc" ]; then
-    run cmake -S "$song" -B "$song/build"
-    run cmake --build "$song/build" --target song songc -j "$jobs"
-else
-    echo "  libsong.a and songc already built"
-fi
+# Always build: cmake does nothing when libsong.a and songc are current, and
+# a song whose sources moved without --pull (a pull by hand, a branch switch)
+# would otherwise leave savannah linked against a stale library.
+run cmake -S "$song" -B "$song/build"
+run cmake --build "$song/build" --target song songc -j "$jobs"
 
 # ---- 4. savannah -----------------------------------------------------------
 say "building savannah"

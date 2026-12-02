@@ -82,7 +82,7 @@ for `note`, `status` and `title`. Keep new optional-text verbs in
 
 | Path | What |
 |---|---|
-| `install.sh` | One-shot build on a machine: tool check (git, cmake, c++, python3; go, claude and it2 warned about), song cloned beside the checkout when missing and built when `libsong.a`/`songc` are missing (or `--pull`), savannah configured (Debug unless the cache says otherwise, `--release`) and built, the dash target when go exists, `hooks/install.py`, `build/savannah` linked into `--bin DIR` (default `~/.local/bin`, warns when off PATH). `--pull` (ff-only, both repos), `--test` (ctest), `--dry-run` (prints `+ cmd` lines, runs nothing), `--no-hook`, `--no-link`, `--song DIR` (`$SONG_ROOT`). Tested by `test/test_install.py` (dry-run only). |
+| `install.sh` | One-shot build on a machine: tool check (git, cmake, c++, python3; go, claude and it2 warned about), song cloned beside the checkout when missing and built every run (incremental `cmake --build`, so a song changed by hand is picked up too), savannah configured (Debug unless the cache says otherwise, `--release`) and built, the dash target when go exists, `hooks/install.py`, `build/savannah` linked into `--bin DIR` (default `~/.local/bin`, warns when off PATH). `--pull` (ff-only, both repos), `--test` (ctest), `--dry-run` (prints `+ cmd` lines, runs nothing), `--no-hook`, `--no-link`, `--song DIR` (`$SONG_ROOT`). Tested by `test/test_install.py` (dry-run only). |
 | `idl/agent.song` | The AgentNode contract. Compiles via songc. |
 | `src/config.{hpp,cpp}` | Hand-written TOML-subset parser + `NodeConfig`. |
 | `src/json.{hpp,cpp}` | Hand-written minimal JSON parser (stream-json needs). |
