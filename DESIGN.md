@@ -7,7 +7,7 @@ landed** (task mesh, session handoff, local-session attention, local work
 sessions). Two-machine acceptance ran 7/29/2026 (both platforms in one
 `savannah ls`, bidirectional HMAC asks); the peer MCP shim landed the same
 day and completed the payoff loop live: MCP tool call on the mac, answer
-streamed back from the linux node. 18 ctest suites plus the dash's Go tests
+streamed back from the linux node. 19 ctest suites plus the dash's Go tests
 (counted 11/25/2026); live-CLI and mDNS suites opt-in. CI on GitHub Actions
 since 11/25/2026, song pinned.
 
@@ -1254,3 +1254,27 @@ measured that day.
    an error chunk, the mesh task table is in memory (a daemon restart
    forgets its tasks), traffic is authenticated but not encrypted, CI
    covers the fakes only, there are no releases.
+
+### 12/2/2026 (the installer builds song every run; the CI pin moves)
+
+The owner asked whether the installer handles a song that changed. It did
+only with `--pull`: with `libsong.a` and `songc` present, a plain
+`./install.sh` skipped song. That is the state found on the owner's Mac
+that day: song pulled by hand on 11/26, a library seven commits older
+than its sources, and savannah linked against it.
+
+1. **Song's build runs every time.** `install.sh` configures and builds
+   song's `song` and `songc` targets on every run. It is an incremental
+   build, so it costs nothing when song is current. savannah's own build
+   then regenerates `generated/savannah.hpp` (it depends on `songc`) and
+   relinks (it depends on `libsong.a`). Rejected: comparing timestamps or
+   commits in the script, which is cmake's job done worse.
+2. **What it still does not do.** Without `--pull` it never fetches: a
+   song that is behind its remote stays behind. It does not check that
+   song is at the commit CI pins; a machine follows song's `main`.
+3. **The pin moves to `db5d9eb`** (song main, 11/26/2026: codegen caps
+   on array codecs, optionals, the Python enum and flags codecs), from
+   `d8835c6`. All suites pass against it on the Mac.
+4. **Tests.** `test/test_install.py`: a built song is neither cloned nor
+   pulled, gets exactly one song build, and that build comes before
+   savannah is configured.

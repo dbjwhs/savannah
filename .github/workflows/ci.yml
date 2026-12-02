@@ -17,7 +17,7 @@ env:
   # savannah builds against song (github.com/dbjwhs/song). CI pins the exact
   # commit so a song change can never turn this repo red or green by itself.
   # Bump it on purpose, in its own commit.
-  SONG_REF: d8835c631f48494d03c5634e4e93ec91e346b842
+  SONG_REF: db5d9eb63d9eebf9fc9d0a1b106292459a8ee3d8
 
 defaults:
   run:

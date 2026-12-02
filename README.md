@@ -3,7 +3,7 @@
 [![CI](https://github.com/dbjwhs/savannah/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dbjwhs/savannah/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)
-![song pinned in CI](https://img.shields.io/badge/song-d8835c6-lightgrey.svg)
+![song pinned in CI](https://img.shields.io/badge/song-db5d9eb-lightgrey.svg)
 
 savannah is a Claude-to-Claude agent mesh for a LAN, plus a terminal board
 for the Claude Code sessions on your own machine. Every machine runs
@@ -64,10 +64,10 @@ hello savannah
 ```
 
 (The cost and duration are fake-claude's canned trailer, not a measurement.)
-`ctest` should report 16 suites passed and 2 skipped: `test_live_schema` and
+`ctest` should report 17 suites passed and 2 skipped: `test_live_schema` and
 `test_mdns` are opt-in, see "Tests and CI". The clone above takes song's
-`main`; CI pins song at `d8835c6`, so if a newer song ever breaks the build,
-`git -C song checkout d8835c6` and build song again. The board and the
+`main`; CI pins song at `db5d9eb`, so if a newer song ever breaks the build,
+`git -C song checkout db5d9eb` and build song again. The board and the
 installer are under "Build".
 
 **See it as pictures:** [How savannah works](https://dbjwhs.github.io/savannah/how-savannah-works.html)
@@ -121,7 +121,7 @@ on why this was built on song and how code that depends on an LLM is tested.
   back, in either direction. Wrong or missing keys are rejected before
   any dispatcher runs.
 - **Deterministic tests, zero tokens**: everything above is covered by
-  18 ctest suites. The mesh suites drive `fake-claude`, a scenario-driven
+  19 ctest suites. The mesh suites drive `fake-claude`, a scenario-driven
   stand-in that speaks the exact stream-json subset savannahd parses; the
   local tooling runs against a fake `it2`, a fake iTerm2 API socket and
   throwaway git repos. Two suites are opt-in: mDNS self-discovery
@@ -189,7 +189,7 @@ suite starts; ctest does not label them.
 **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and every
 pull request, on `ubuntu-latest` and `macos-latest`:
 
-- checks out song beside savannah at a pinned commit (`d8835c6`), builds
+- checks out song beside savannah at a pinned commit (`db5d9eb`), builds
   `libsong.a` and `songc`, and caches them per runner image and pin;
 - builds savannah with `-Wall -Wextra -Werror`, and the Go dash;
 - runs all of ctest against `fake-claude` and the other fakes, then `go vet`
