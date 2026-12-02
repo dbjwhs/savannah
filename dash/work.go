@@ -59,6 +59,7 @@ package main
 import (
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -569,6 +570,8 @@ type newDialog struct {
 	worktree           bool
 	detach             bool // the tab gets a window of its own; off by default
 	review             bool // Mode: a review, not a coding session; the prompt field is its target
+	task               bool // Mode: a task; the repo field is the directory it runs in, as typed
+	shell              bool // a task's shell pane under Claude; off by default
 	focus              int
 	err                string // validation or CLI error, shown under the fields
 	busy               bool   // `work new` is running; Enter waits, Esc leaves
@@ -591,7 +594,7 @@ func (m model) enterNew() (model, tea.Cmd) {
 	}
 	m.nd = newDialog{
 		name:     mk("fix-parser, or words: Fix the parser (the name is derived)", 120),
-		repo:     mk("a repo from the list, scratch, or a path", 512),
+		repo:     mk(repoHint, 512),
 		prompt:   mk(promptHint, 4000),
 		worktree: true,
 	}
@@ -620,12 +623,53 @@ const (
 	targetHint = "a pull request (123 or its URL) or a branch; empty = the repo's current changes"
 )
 
-// setReview is the Mode field: a review's prompt field asks for its target.
-func (d *newDialog) setReview(on bool) {
-	d.review = on
-	d.prompt.Placeholder = promptHint
-	if on {
+// The repo field's placeholder, by mode: a task takes a directory as typed.
+const (
+	repoHint = "a repo from the list, scratch, or a path"
+	pathHint = "the directory Claude runs in, as typed (~ is your home); no git needed"
+)
+
+// setMode is the Mode field: coding, review or task. A review's prompt
+// field asks for its target; a task's repo field asks for a directory.
+func (d *newDialog) setMode(kind string) {
+	d.review, d.task = kind == kindReview, kind == kindTask
+	d.prompt.Placeholder, d.repo.Placeholder = promptHint, repoHint
+	if d.review {
 		d.prompt.Placeholder = targetHint
+	}
+	if d.task {
+		d.repo.Placeholder = pathHint
+	}
+}
+
+// kind is the Mode field's value as `work new --mode` spells it.
+func (d *newDialog) kind() string {
+	switch {
+	case d.review:
+		return kindReview
+	case d.task:
+		return kindTask
+	}
+	return kindCoding
+}
+
+// stepMode moves the Mode field one step: coding, review, task, and round.
+func (d *newDialog) stepMode(by int) {
+	kinds := []string{kindCoding, kindReview, kindTask}
+	for ndx, k := range kinds {
+		if k == d.kind() {
+			d.setMode(kinds[((ndx+by)%len(kinds)+len(kinds))%len(kinds)])
+			return
+		}
+	}
+}
+
+// setReview switches between a coding session and a review.
+func (d *newDialog) setReview(on bool) {
+	if on {
+		d.setMode(kindReview)
+	} else {
+		d.setMode(kindCoding)
 	}
 }
 
@@ -649,18 +693,26 @@ func (m model) updateNewKeys(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeySpace:
 		switch d.focus {
 		case fieldWorktree:
-			d.worktree = !d.worktree
+			if d.task { // a task has no worktree: the box is its shell pane
+				d.shell = !d.shell
+			} else {
+				d.worktree = !d.worktree
+			}
 			return m, nil
 		case fieldDetach:
 			d.detach = !d.detach
 			return m, nil
 		case fieldMode:
-			d.setReview(!d.review)
+			d.stepMode(1)
 			return m, nil
 		}
 	case tea.KeyLeft, tea.KeyRight:
 		if d.focus == fieldMode {
-			d.setReview(!d.review)
+			if k.Type == tea.KeyLeft {
+				d.stepMode(-1)
+			} else {
+				d.stepMode(1)
+			}
 			return m, nil
 		}
 	}
@@ -697,10 +749,20 @@ func (m model) submitNew() (tea.Model, tea.Cmd) {
 		d.err = nerr
 		d.setFocus(fieldName)
 		return m, nil
+	case repo == "" && d.task:
+		d.err = "path is required: the directory the task runs in"
+		d.setFocus(fieldRepo)
+		return m, nil
 	case repo == "":
 		d.err = "repo is required: a name from the list, scratch, or a path"
 		d.setFocus(fieldRepo)
 		return m, nil
+	}
+	if d.task {
+		args := workTaskArgs(name, title, repo, strings.TrimSpace(d.prompt.Value()), d.shell, d.detach, m.home)
+		action("new", "name", name, "title", title, "args", args)
+		d.busy, d.err = true, ""
+		return m, m.workNewCmd(name, args)
 	}
 	args := workNewArgs(name, title, repo, strings.TrimSpace(d.prompt.Value()), d.worktree, d.detach, d.review, d.repos, m.home)
 	action("new", "name", name, "title", title, "args", args)
@@ -763,6 +825,51 @@ func workNewArgs(name, title, repoText, prompt string, worktree, detach, review 
 	return append(args, "--json")
 }
 
+// taskPath is a task's Path field as --dir gets it: the text as typed, a
+// leading ~ expanded. No repo list, no prefix match: a path is a path.
+func taskPath(text, home string) string {
+	text = strings.TrimSpace(text)
+	if home != "" && (text == "~" || strings.HasPrefix(text, "~/")) {
+		return filepath.Join(home, text[1:])
+	}
+	return text
+}
+
+// workTaskArgs is the argv for `work new --mode task`: the prompt run in
+// the directory as it is, Claude alone in the tab unless shell.
+func workTaskArgs(name, title, pathText, prompt string, shell, detach bool, home string) []string {
+	args := workArgs("new", name, "--mode=task", "--dir="+taskPath(pathText, home))
+	if title != "" {
+		args = append(args, "--title="+title)
+	}
+	if prompt != "" {
+		args = append(args, "--prompt="+prompt)
+	}
+	if shell {
+		args = append(args, "--shell")
+	}
+	if detach {
+		args = append(args, "--detach")
+	}
+	return append(args, "--json")
+}
+
+// taskPathHint is the line under a task's Path field: where the text
+// points and whether a directory is there (the CLI refuses one that is not).
+func taskPathHint(text, home string) string {
+	path := taskPath(text, home)
+	if path == "" {
+		return "any directory: no git needed, no worktree, no branch; Claude starts in it as it is"
+	}
+	if !filepath.IsAbs(path) {
+		return "a relative path is read from where the board was started; ~/... or /... is surer"
+	}
+	if st, err := os.Stat(path); err != nil || !st.IsDir() {
+		return path + " is not a directory (yet)"
+	}
+	return "runs in " + tilde(path, home) + " as it is"
+}
+
 // tilde shortens a path under home to ~/..., for hints.
 func tilde(path, home string) string {
 	if home != "" && (path == home || strings.HasPrefix(path, home+string(filepath.Separator))) {
@@ -804,9 +911,15 @@ func (m model) viewNew() string {
 	}
 	b.WriteString("  " + label(fieldName, "Name") + d.name.View() + "\n")
 	b.WriteString("  " + pad("", 10) + helpStyle.Render(fit(nameHint(d.name.Value()), m.width-14)) + "\n")
-	b.WriteString("  " + label(fieldRepo, "Repo") + d.repo.View() + "\n")
+	repoLabel := "Repo"
+	if d.task {
+		repoLabel = "Path"
+	}
+	b.WriteString("  " + label(fieldRepo, repoLabel) + d.repo.View() + "\n")
 	hint := ""
 	switch {
+	case d.task:
+		hint = taskPathHint(d.repo.Value(), m.home)
 	case d.reposErr != "":
 		hint = "repos: " + d.reposErr
 	case d.repos.Dir == "" && d.repos.Scratch == "":
@@ -824,20 +937,26 @@ func (m model) viewNew() string {
 		}
 	}
 	b.WriteString("  " + pad("", 10) + helpStyle.Render(fit(hint, m.width-14)) + "\n")
-	mode := "(coding)  review    a coding session"
-	promptLabel, wtText := "Prompt", " fresh worktree on branch work/<name>  (Space toggles; off = run in the repo itself)"
-	if d.review {
-		mode = " coding  (review)   a review: /code-review on the target, listed under REVIEWS"
+	mode := "(coding)  review   task    a coding session"
+	promptLabel, wtLabel, wtOn := "Prompt", "Worktree", d.worktree
+	wtText := " fresh worktree on branch work/<name>  (Space toggles; off = run in the repo itself)"
+	switch {
+	case d.review:
+		mode = " coding  (review)  task    a review: /code-review on the target, listed under REVIEWS"
 		promptLabel = "Target"
 		wtText = " the target checked out in a worktree, no branch  (Space toggles; off = review from the repo as it is)"
+	case d.task:
+		mode = " coding   review  (task)   a task: the prompt run in the path as it is"
+		wtLabel, wtOn = "Shell", d.shell
+		wtText = " a shell pane under Claude  (Space toggles; off = Claude alone; savannah work open <name> --shell adds it later)"
 	}
 	b.WriteString("  " + label(fieldMode, "Mode") + mode + "  (Space switches)\n")
 	b.WriteString("  " + label(fieldPrompt, promptLabel) + d.prompt.View() + "\n")
 	box := "[ ]"
-	if d.worktree {
+	if wtOn {
 		box = "[x]"
 	}
-	b.WriteString("  " + label(fieldWorktree, "Worktree") + box + wtText + "\n")
+	b.WriteString("  " + label(fieldWorktree, wtLabel) + box + wtText + "\n")
 	box = "[ ]"
 	if d.detach {
 		box = "[x]"

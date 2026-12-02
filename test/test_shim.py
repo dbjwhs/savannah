@@ -636,6 +636,28 @@ def test_vanished_pane(h):
     gone.close()
 
 
+def test_work_task(h):
+    """work_new mode task: dir and shell reach the CLI; repo is refused."""
+    plain = os.path.join(h.tmp, "task dir")
+    os.makedirs(plain, exist_ok=True)
+    r = h.shim.call_tool("work_new", {"name": "shim-task", "mode": "task", "dir": plain,
+                                      "prompt": "look around"})
+    check(r["result"]["isError"] is False, f"work_new task ok: {text_of(r)}")
+    rec = json.loads(text_of(r)) if not r["result"]["isError"] else {}
+    check(rec.get("kind") == "task" and rec.get("worktree") == plain and rec.get("split") is False
+          and rec.get("shell_pane") == "" and rec.get("prompt") == "look around",
+          f"work_new task: the directory as given, Claude alone ({rec})")
+    r = h.shim.call_tool("work_rm", {"name": "shim-task"})
+    check(r["result"]["isError"] is False, "work_new task removed")
+    r = h.shim.call_tool("work_new", {"name": "shim-task", "mode": "task", "dir": plain, "shell": True})
+    rec = json.loads(text_of(r)) if not r["result"]["isError"] else {}
+    check(rec.get("split") is True and rec.get("shell_pane"), f"work_new task with shell has the shell pane ({rec})")
+    r = h.shim.call_tool("work_rm", {"name": "shim-task"})
+    check(r["result"]["isError"] is False, "work_new task with shell removed")
+    r = h.shim.call_tool("work_new", {"name": "shim-task", "mode": "task", "repo": h.repo})
+    check(r["result"]["isError"] is True and "--dir" in text_of(r), f"work_new task with repo is an error ({text_of(r)})")
+
+
 def test_work_rm(h):
     """work_rm: dirty worktree refused, then forced; notes archived."""
     if h.have_git:
@@ -693,6 +715,7 @@ WORK_TOOL_SECTIONS = (
     test_unknown_name,
     test_vanished_pane,
     test_work_rm,
+    test_work_task,
 )
 
 

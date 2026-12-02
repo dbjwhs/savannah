@@ -86,8 +86,8 @@ def reclaim_pane(rec, live, dry=False):
 
 
 def remake_tab(rec, term, live, how="", resume_id=""):
-    """Open a work session's tab again (a fresh tab and split in its
-    worktree) and point the record at it. how says what the Claude pane
+    """Open a work session's tab again (a fresh tab in its worktree, split
+    unless the record says the tab was made as Claude alone) and point the record at it. how says what the Claude pane
     starts with: "resume" (that exact conversation, resume_id), "continue"
     (the worktree's latest), "fresh", or "" to decide between the last two
     by whether the worktree has a transcript. -> the how used. Raises
@@ -103,7 +103,8 @@ def remake_tab(rec, term, live, how="", resume_id=""):
         how = "continue" if find_transcript(rec, load_hook_sessions())[0] else "fresh"
     cmd = claude_command(worktree, name, "", resume=(how == "continue"),
                          resume_id=(resume_id if how == "resume" else ""))
-    ids = term.create_split_tab(name, cmd, f"cd {shlex.quote(worktree)}")
+    # A tab made as Claude alone (a task without --shell) comes back alone.
+    ids = term.create_split_tab(name, cmd, f"cd {shlex.quote(worktree)}", split=rec.get("split") is not False)
     rec.update(tab_id=ids["tab_id"], claude_pane=ids["claude_pane"], shell_pane=ids["shell_pane"])
     save_record(rec)
     log_info("tab remade", name=name, how=how, tab=ids["tab_id"])

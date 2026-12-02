@@ -104,7 +104,7 @@ type workRecord struct {
 	Priority   string     `json:"priority"` // "active" (the default) or "later": the board section
 	Rank       int64      `json:"rank"`     // order within the section; 0 = by creation time
 	Title      string     `json:"title"`    // free text shown instead of the name; the name stays the id
-	Kind       string     `json:"kind"`     // "coding" (the default) or "review": a review sits in REVIEWS
+	Kind       string     `json:"kind"`     // "coding" (the default), "review" (sits in REVIEWS) or "task"
 	Target     string     `json:"target"`   // what a review was opened on, as typed: a PR, a branch, or ""
 	Summary    string     `json:"summary"`  // the tab's own answer to `work ask` (what it is doing)
 	SummaryAt  int64      `json:"summary_at"`

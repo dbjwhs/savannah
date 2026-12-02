@@ -47,8 +47,11 @@ work log [--level normal|debug|verbose] [--lines N] [--follow] [--path] [--json]
 work new own-window --detach                # the tab in a window of its own, not in the group window
 work new pr-2353 --mode review --target 2353   # a code review: the PR checked out, /code-review 2353 as the first prompt
 work new pr-2353 --mode review --target 2353 --if-absent --background --json   # the same from a script: repeatable, takes no focus (see "Opening sessions from a script")
+work new dig --mode task --dir ~/logs/today --prompt "why did the 3am run fail"   # a task: the prompt run in that directory as it is, Claude alone in the tab
+work new dig --mode task --dir ~/logs/today --shell   # the same with the shell pane under it
+work open dig --shell                       # a task opened without a shell pane gets one now
 work scan [--dry-run] [--json]              # find running Claude Code tabs the board does not show and add them
-work mode fix-parser [coding|review] [--json]  # read or set what a session is for (a review sits under REVIEWS on the board)
+work mode fix-parser [coding|review|task] [--json]  # read or set what a session is for (a review sits under REVIEWS on the board)
 work attach fix-parser [--toggle] [--window W] [--json]   # move its tab into the group window (the board's), as the last tab
 work detach fix-parser [--json]             # move its tab out into a window of its own
 work attach --session ID                    # either verb on a plain tab, by its hook session id
@@ -609,6 +612,40 @@ the kind changes, the tab and the worktree are not touched. `--target`
 without `--mode review`, and a review with `--branch`, are usage errors
 (exit 2); a target nobody has is exit 1 with nothing left behind.
 
+### Tasks
+
+A task is the third kind: a prompt run in a directory, with none of the
+machinery a coding session brings.
+
+```sh
+work new dig --mode task --dir ~/logs/today --prompt "why did the 3am run fail"
+work new dig --mode task --dir ~/logs/today --shell     # with the shell pane
+work open dig --shell                                   # add the shell pane later
+```
+
+- **The directory is used exactly as given** (`~` expands, a relative
+  path is read from the cwd, no `--dir` is the cwd). It does not have to
+  be a git repository, and inside one it is never walked up to the
+  repository root. No worktree is made and no branch: Claude starts in
+  the directory as it is.
+- **Claude alone in the tab.** A task has no shell pane unless `--shell`
+  asks for one. `work sh` on a task without one is refused with the way to
+  get it: `work open NAME --shell` splits the live tab, cds the new pane
+  into the directory and focuses it. From then on the task is a split tab,
+  and a reopen (`open`, `restore`, `recover`) makes it split again; a
+  task that never had the pane comes back alone.
+- **The record says so**: `"kind": "task"`, `"split": false` for a tab
+  made as Claude alone (`true` for every other record, and for one
+  written before the field existed), `worktree` and `repo` both the
+  directory.
+- **`rm` closes the tab and archives the notes.** The directory is the
+  owner's: git is never run on it, whatever `--force` says.
+- On the board a task sits in NOW, ACTIVE or LATER like a coding session.
+
+`--dir` without `--mode task`, and a task with `--repo` or `--branch`,
+are usage errors (exit 2); a directory that is not there is exit 1 with
+nothing left behind.
+
 ### Opening sessions from a script
 
 `work new` is the interface a script uses; nothing listens on a port. Three
@@ -1015,6 +1052,15 @@ fail (a refused handshake, an error reply, each status, a hang-up, no
 answer, no socket), and that the cookie never reaches the log.
 
 ## What does NOT work (yet, or on purpose)
+
+- A task's shell pane can be added (`open NAME --shell`) but not taken
+  away again: close the pane by hand, and the next reopen still makes
+  the split. `work mode NAME task` on an existing session is a label
+  only; it does not close a shell pane or move the session anywhere.
+- `open NAME --shell` on a task was checked against the fake it2 only.
+  Splitting a pane that Claude Code is drawing in is the same `it2
+  session split` a new session's tab gets, but it has not been run
+  against a live iTerm2 for a pane that has been up for a while.
 
 - `scan` reads Claude Code's own registry files, which are not a
   documented interface (read live from Claude Code 2.1.325). If their

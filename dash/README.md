@@ -12,9 +12,11 @@ flags the ones blocked on a permission prompt or your input (and counts
 them in the header), shows which ones are polling something for you, and
 gives you one key for each thing you used to do by hand:
 
-- **Ctrl-N** opens a new task: a dialog asks for a name, a repo (from your
-  folder of repos, or a path, or `scratch`), an optional first prompt, and
-  whether to use a fresh worktree; Enter creates the tab.
+- **Ctrl-N** opens a new session: a dialog asks for a name, a repo (from
+  your folder of repos, or a path, or `scratch`), an optional first prompt,
+  and whether to use a fresh worktree; Enter creates the tab. Its Mode
+  field makes it a code review instead, or a task: a prompt run in any
+  directory as it is, Claude alone in the tab.
 - **Enter** on a work session focuses its tab, or reopens a closed one with
   `claude --continue`; with text typed on the prompt line it types that
   into the tab's Claude instead.
@@ -432,7 +434,7 @@ Board:
   (`task send`); **empty Enter / Tab** opens the full-screen view; **Ctrl-X**
   removes it if finished (`task rm`; a running worker is refused, cancel
   first)
-- **Ctrl-N** opens the new-task dialog from anywhere on the board
+- **Ctrl-N** opens the new-session dialog from anywhere on the board
 - **Ctrl-G** groups the rows by repository inside each section, and back
   (remembered in the board file; a drag is refused while grouped)
 - **Ctrl-F** cycles the fade (1h, 3h, 8h, 24h, off): rows untouched for
@@ -455,7 +457,7 @@ Board:
   clears that first) or a note, a name or a title
   is being typed
 
-New-task dialog (Ctrl-N):
+New-session dialog (Ctrl-N):
 
 - **Name**: the work session's name (`^[a-z0-9][a-z0-9._-]{0,63}$`, never
   `t-<digits>`, `archive` or `snapshots`), or any words: the hint under
@@ -467,11 +469,19 @@ New-task dialog (Ctrl-N):
   names the folder in the hint, or says it is using the cwd), typed in
   full or as a unique prefix; `scratch` for a task that belongs to no repo
   (no git, so no worktree); or a path (`~` expands)
-- **Mode**: `coding` (the default) or `review`; **Space** (or an arrow)
-  switches. In review mode the next field is the review's **Target**: a
-  pull request (`2353`, `#2353` or its URL) or a branch, empty for the
-  repo's current changes. The CLI checks the target out detached and
-  starts Claude on `/code-review <target>`.
+- **Mode**: `coding` (the default), `review` or `task`; **Space** or
+  **Right** steps to the next, **Left** back. In review mode the next
+  field is the review's **Target**: a pull request (`2353`, `#2353` or its
+  URL) or a branch, empty for the repo's current changes. The CLI checks
+  the target out detached and starts Claude on `/code-review <target>`.
+  In task mode the Repo field is the **Path**: the directory Claude runs
+  in, used as typed (`~` expands; the repo list is not consulted, no git
+  is needed, no worktree or branch is made). The hint under it says
+  where the text points and whether a directory is there. The Worktree
+  box is the **Shell** box in task mode: `[ ]` by default, so the tab is
+  Claude alone; **Space** checks it for the shell pane under Claude
+  (`savannah work open <name> --shell` adds it later). A task sits in
+  NOW, ACTIVE or LATER like a coding session.
 - **Prompt**: what that Claude should do first (optional, one line)
 - **Worktree**: `[x]` makes a fresh worktree on branch `work/<name>` (the
   default); **Space** turns it off to run in the repo itself
@@ -590,7 +600,7 @@ The exact command behind each key, so the board and the shell agree:
 | Ctrl-D | `savannah work attach <name> --toggle --json`; on a plain tab `savannah work attach --session=<hook session id> --toggle --json` |
 | Ctrl-Y | `savannah work mode <name> review`, or `coding` on a review |
 | Ctrl-U | `savannah work scan --json` |
-| Ctrl-N | `savannah work repos --json`, then `savannah work new <name> --repo=<path> [--title=<words>] [--prompt=<text>] [--no-worktree] [--detach] --json`; in review mode `--mode=review [--target=<text>]` in place of `--prompt` |
+| Ctrl-N | `savannah work repos --json`, then `savannah work new <name> --repo=<path> [--title=<words>] [--prompt=<text>] [--no-worktree] [--detach] --json`; in review mode `--mode=review [--target=<text>]` in place of `--prompt`; in task mode `savannah work new <name> --mode=task --dir=<path> [--title=<words>] [--prompt=<text>] [--shell] [--detach] --json` |
 | Ctrl-S | `savannah work snapshots --json` on entry; **s** `savannah work snapshot --json`; **d** `savannah work restore --dry-run --json`; **r** `savannah work restore --json` |
 | Ctrl-L | none: the dash reads `$SAVANNAH_LOG_DIR/savannah.log` itself (`savannah work log` is the shell's reader) |
 | Ctrl-G | none: the rows regroup in the dash; the choice is written to `$SAVANNAH_BOARD_FILE` (`~/.claude/savannah/board.json`) |
@@ -632,6 +642,11 @@ file under its path has been swapped. Nothing here is stdlib-external:
 `log/slog` is Go's own.
 
 ## What does not work
+
+- A task's Path is free text: no completion, no list of recent paths.
+  The dialog only says whether a directory is there. Ctrl-Y on a task
+  makes it a review, and Ctrl-Y again makes that a coding session, not a
+  task (`savannah work mode <name> task` puts the label back).
 
 - The prompt line is one line: a multi-line prompt goes through the tab
   itself.

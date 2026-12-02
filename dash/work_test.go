@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -365,9 +366,27 @@ func TestCtrlNDialog(t *testing.T) {
 	if v := m.View(); !m.nd.review || !strings.Contains(v, "(review)") || !strings.Contains(v, "Target") {
 		t.Errorf("Space on Mode should make it a review with a Target field:\n%s", v)
 	}
+	// Right goes on to task: the repo field is a Path, the box a Shell pane
+	// that is off, and a task with no path is refused in the dialog.
 	m, _ = press(m, tea.KeyRight)
-	if v := m.View(); m.nd.review || !strings.Contains(v, "Prompt") {
-		t.Errorf("an arrow on Mode should switch it back to coding:\n%s", v)
+	if v := m.View(); !m.nd.task || m.nd.review || !strings.Contains(v, "(task)") ||
+		!strings.Contains(v, "Path") || !strings.Contains(v, "Shell") || strings.Contains(v, "Worktree") ||
+		!strings.Contains(v, "[ ] a shell pane under Claude") {
+		t.Errorf("Right on a review's Mode should make it a task with Path and Shell fields:\n%s", v)
+	}
+	// Space, and Right again, come round to coding; Left steps back.
+	m, _ = press(m, tea.KeySpace)
+	if v := m.View(); m.nd.review || m.nd.task || !strings.Contains(v, "Prompt") || !strings.Contains(v, "Worktree") {
+		t.Errorf("Space on a task's Mode should come round to coding:\n%s", v)
+	}
+	m, _ = press(m, tea.KeyLeft)
+	if !m.nd.task {
+		t.Error("Left on coding's Mode should step back to task")
+	}
+	m, _ = press(m, tea.KeyLeft)
+	m, _ = press(m, tea.KeyLeft)
+	if m.nd.review || m.nd.task {
+		t.Errorf("Left twice more should be coding again: review=%v task=%v", m.nd.review, m.nd.task)
 	}
 	m, _ = press(m, tea.KeyUp)
 	m, _ = press(m, tea.KeyUp)
@@ -606,5 +625,62 @@ func TestTildeShortensHome(t *testing.T) {
 		if got := tilde(c.path, c.home); got != c.want {
 			t.Errorf("tilde(%q, %q) = %q, want %q", c.path, c.home, got, c.want)
 		}
+	}
+}
+
+// TestTaskDialog is Ctrl-N in task mode: the path goes to --dir as typed
+// (only ~ expands, the repo list is not consulted), the box is the shell
+// pane and starts off, and the worktree box's state never leaks in.
+func TestTaskDialog(t *testing.T) {
+	home := "/home/me"
+	got := workTaskArgs("dig", "", "~/logs/today", "why did it fail", false, false, home)
+	want := []string{"work", "new", "dig", "--mode=task", "--dir=/home/me/logs/today", "--prompt=why did it fail", "--json"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("workTaskArgs = %q, want %q", got, want)
+	}
+	got = workTaskArgs("dig-in", "Dig in", "/var/log", "", true, true, home)
+	want = []string{"work", "new", "dig-in", "--mode=task", "--dir=/var/log", "--title=Dig in", "--shell", "--detach", "--json"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("shell, detached, titled: workTaskArgs = %q, want %q", got, want)
+	}
+	if p := taskPath("song", home); p != "song" {
+		t.Errorf("a task path is never matched against the repo list: %q", p)
+	}
+
+	dir := t.TempDir()
+	if h := taskPathHint(dir, home); !strings.Contains(h, "runs in "+dir) {
+		t.Errorf("hint for a directory: %q", h)
+	}
+	if h := taskPathHint(filepath.Join(dir, "nope"), home); !strings.Contains(h, "is not a directory") {
+		t.Errorf("hint for a missing directory: %q", h)
+	}
+	if h := taskPathHint("rel/x", home); !strings.Contains(h, "relative") {
+		t.Errorf("hint for a relative path: %q", h)
+	}
+
+	m := boardWith(t, false)
+	m, _ = press(m, tea.KeyCtrlN)
+	m, _ = send(m, reposMsg{info: reposInfo{Dir: "/hub", Repos: []string{"song"}}})
+	m.nd.setMode(kindTask)
+	m.nd.name.SetValue("dig")
+	m, cmd := press(m, tea.KeyEnter)
+	if cmd != nil || !strings.Contains(m.nd.err, "path is required") || m.nd.focus != fieldRepo {
+		t.Fatalf("no path: cmd=%v err=%q focus=%d", cmd != nil, m.nd.err, m.nd.focus)
+	}
+	m = typeText(m, dir)
+	if v := m.View(); !strings.Contains(v, "runs in") || strings.Contains(v, "/hub:") {
+		t.Errorf("a task's Path hint is about the directory, not the repo list:\n%s", v)
+	}
+	m.nd.setFocus(fieldWorktree)
+	if m.nd.shell {
+		t.Fatal("a task's shell pane is off until asked for")
+	}
+	m, _ = press(m, tea.KeySpace)
+	if !m.nd.shell || !m.nd.worktree || !strings.Contains(m.View(), "[x] a shell pane under Claude") {
+		t.Errorf("Space on a task's box is the shell pane, not the worktree: shell=%v worktree=%v", m.nd.shell, m.nd.worktree)
+	}
+	m, cmd = press(m, tea.KeyEnter)
+	if cmd == nil || !m.nd.busy || m.nd.err != "" {
+		t.Fatalf("valid task: cmd=%v busy=%v err=%q", cmd != nil, m.nd.busy, m.nd.err)
 	}
 }

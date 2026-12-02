@@ -517,7 +517,7 @@ path at read time.
 | Key | What it does |
 |-----|--------------|
 | Enter | Open or focus the row's tab. With text typed, send that text to its Claude pane. |
-| Ctrl-N | The new-session dialog: name, repo from the remembered folder, prompt, worktree or not, its own window or not. Mode `review` opens a code review instead (see below). |
+| Ctrl-N | The new-session dialog: name, repo from the remembered folder, prompt, worktree or not, its own window or not. Mode `review` opens a code review instead (see below); mode `task` runs a prompt in any directory as it is, Claude alone in the tab. |
 | Ctrl-O | Show what that Claude said. |
 | Ctrl-Q | Recap the row's section on one screen: each session's summary, last note, your last prompt and the end of its last reply. Free: nothing is typed and no Claude is called. On that screen `1` `2` `3` show NOW, ACTIVE or both, and `a` asks those sessions for fresh summaries. |
 | Ctrl-A twice | Ask every idle or done tab what it is doing, and keep each reply as that session's summary. |

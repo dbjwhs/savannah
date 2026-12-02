@@ -29,10 +29,11 @@ import (
 const (
 	kindCoding = "coding"
 	kindReview = "review"
+	kindTask   = "task" // a prompt run in a directory as it is; sits with the coding rows
 )
 
-// isReview reports whether the record is a review; any other kind, or
-// none (a record from before kinds), is coding.
+// isReview reports whether the record is a review; any other kind (coding,
+// task), or none (a record from before kinds), sits in NOW/ACTIVE/LATER.
 func isReview(r workRecord) bool { return r.Kind == kindReview }
 
 // reviewLines is the REVIEWS header: nothing when there is no review.

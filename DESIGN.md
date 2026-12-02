@@ -1278,3 +1278,45 @@ than its sources, and savannah linked against it.
 4. **Tests.** `test/test_install.py`: a built song is neither cloned nor
    pulled, gets exactly one song build, and that build comes before
    savannah is configured.
+
+### 12/2/2026, later (tasks: a prompt in a directory, Claude alone)
+
+The owner's ask: Ctrl-N makes a work item or a review; a third mode,
+a task, that takes the path Claude should run in, the prompt, and a
+second pane under Claude that is off by default. They chose: tasks stay
+in NOW/ACTIVE/LATER, the path is free text.
+
+1. **What was in the way.** `new --repo` refuses a directory that is not
+   a git repository and walks one inside a repository up to its root, so
+   "run exactly here" could not be said; and `new` always split the tab.
+2. **`new --mode task --dir PATH [--shell]`.** The directory as given
+   (`~` expanded), no git needed, no worktree, no branch. The record
+   holds `kind: task` and `repo == worktree == the directory`, which is
+   what keeps `rm` from ever running git there: the rule is the old
+   "worktree is the repo itself" one, so it holds even after `work mode`
+   relabels the session. Rejected: `repo` as the enclosing repository's
+   root (useful to read, but then only the kind would stand between `rm`
+   and `git worktree remove` on the owner's subdirectory).
+3. **The pane is its own fact, not the kind.** Records carry `split`
+   (false only for a tab made as Claude alone; absent reads true).
+   `Terminal.create_split_tab(split=False)` makes the one pane,
+   `remake_tab` reads the field, so `open`, `restore` and `recover` put a
+   task back the way it was. `open NAME --shell` on such a record splits
+   the live tab (`Terminal.add_shell`) and sets `split`; `sh` without a
+   pane is refused with that command in the message. Rejected: reading
+   "no shell" off `kind == task`, since `--shell` and `open --shell` make
+   split tasks and `mode` moves the label.
+4. **The board.** The dialog's Mode steps coding, review, task (Space or
+   Right forward, Left back; it was a two-way toggle). In task mode Repo
+   is Path (free text, `taskPath`: only `~` expands, the repo list is not
+   consulted) with a hint that stats the directory, and the Worktree box
+   is the Shell box. `workTaskArgs` is the argv. No new section: a task is
+   not a review, `sectionOf` is unchanged.
+5. **Not done.** No completion or recent paths in the Path field. A shell
+   pane cannot be taken away again. Ctrl-Y knows two kinds. `open
+   --shell` on a long-running pane is tested against the fake it2 only.
+6. **Tests.** `test_work.py` `test_task`: the refusals, the exact it2
+   calls (no split), the record, `sh` refused, `open --shell` once and
+   only once, reopen alone and reopen split, a task in a subdirectory of
+   a repository and its `rm`, `mode`. `test_shim.py` `test_work_task`.
+   `dash/work_test.go`: the three-way Mode, `TestTaskDialog`.

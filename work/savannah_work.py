@@ -31,6 +31,10 @@
 #   new <name> [--repo DIR] [--branch B] [--no-worktree] [--prompt T] [--note T]
 #       [--detach]            --detach: in a window of its own, not a tab in
 #                             the group
+#       [--mode task --dir PATH [--shell]]
+#                             a task: the prompt run in PATH as it is (any
+#                             directory, no git needed), Claude alone in the
+#                             tab unless --shell
 #       [--background] [--if-absent]
 #                             for a script: --background leaves the tab you
 #                             are on selected; --if-absent exits 0 with the
@@ -204,7 +208,8 @@ from savannah_core import (append_note, archive_target, claim_record_dir, clip, 
 import savannah_terminal  # noqa: E402,F401
 from savannah_terminal import make_terminal  # noqa: E402
 import savannah_git  # noqa: E402
-from savannah_git import (add_review_worktree, add_worktree, copy_worktree_includes, remove_worktree,  # noqa: E402
+from savannah_git import (add_review_worktree, add_worktree, copy_worktree_includes, current_branch,  # noqa: E402
+                          remove_worktree,
                           resolve_repo_root, review_prompt, review_target, run_git, Worktree)
 from savannah_sessions import (claude_alive, hook_pane, hook_session_by_id, join_session,  # noqa: E402
                                load_hook_sessions, sessions_dir)
@@ -322,10 +327,20 @@ def cmd_new(a):
         return usage_error("new", "--branch needs a worktree to check it out in; drop --no-worktree")
     if a.branch is not None and not a.branch.strip():
         return usage_error("new", "--branch needs a branch name")
-    review = getattr(a, "mode", savannah_core.DEFAULT_KIND) == "review"
+    kind = getattr(a, "mode", savannah_core.DEFAULT_KIND)
+    review, task = kind == "review", kind == "task"
     target = (getattr(a, "target", "") or "").strip()
     if target and not review:
         return usage_error("new", "--target is what a review looks at; add --mode review")
+    task_dir = getattr(a, "dir", None)
+    if task_dir is not None and not task:
+        return usage_error("new", "--dir is where a task runs; add --mode task (a coding session takes --repo)")
+    if task and a.repo:
+        return usage_error("new", "a task runs in its --dir as it is; --repo is for a coding session or a review")
+    if task and a.branch:
+        return usage_error("new", "a task runs in its --dir as it is, on no branch of its own; drop --branch")
+    if task_dir is not None and not task_dir.strip():
+        return usage_error("new", "--dir needs a directory")
     if review and a.branch:
         return usage_error("new", "a review checks out its --target, not a --branch")
     background = getattr(a, "background", False)
@@ -333,9 +348,18 @@ def cmd_new(a):
         return usage_error("new", "--background keeps the tab you are on selected; a --detach "
                                   "window has no such tab to go back to")
 
-    repo = os.path.abspath(a.repo or os.getcwd())
-    if not os.path.isdir(repo):
-        raise UserError(f"repo is not a directory: {repo}", code="repo")
+    if task:
+        # The directory exactly as given: no git needed, never walked up to
+        # a repository root, and nothing is made in it.
+        repo = os.path.abspath(os.path.expanduser(task_dir or os.getcwd()))
+        if not os.path.isdir(repo):
+            raise UserError(f"dir is not a directory: {repo}", code="repo")
+    else:
+        repo = os.path.abspath(a.repo or os.getcwd())
+        if not os.path.isdir(repo):
+            raise UserError(f"repo is not a directory: {repo}", code="repo")
+    # A task is Claude alone unless --shell; everything else is the split.
+    split = bool(getattr(a, "shell", False)) or not task
 
     if_absent = getattr(a, "if_absent", False)
     if if_absent:
@@ -354,7 +378,9 @@ def cmd_new(a):
     term = make_terminal("")
     ids = None
     try:
-        if review:
+        if task:
+            wt = Worktree(repo, repo, current_branch(repo), False, False, False)
+        elif review:
             # A review reads code, it does not start a branch: with a target
             # the worktree is detached at the code under review, and with
             # none the review is of the repo's own changes, where they are.
@@ -367,16 +393,17 @@ def cmd_new(a):
             copied = copy_worktree_includes(wt.repo, wt.worktree)
         ids = coded("terminal", term.create_split_tab, name, claude_command(wt.worktree, name, prompt),
                     f"cd {shlex.quote(wt.worktree)}", detached=getattr(a, "detach", False),
-                    background=background)
+                    background=background, split=split)
 
         rec = new_record(name, wt.repo, wt.worktree, wt.branch, term.kind, tab_id=ids.get("tab_id", ""),
                          claude_pane=ids.get("claude_pane", ""), shell_pane=ids.get("shell_pane", ""),
                          prompt=prompt, title=getattr(a, "title", ""),
-                         kind="review" if review else savannah_core.DEFAULT_KIND, target=target)
+                         kind=kind, target=target, split=split)
         savannah_core.atomic_write(record_path(name), rec)
         log_info("new", name=name, repo=wt.repo, worktree=wt.worktree, branch=wt.branch, tab=rec["tab_id"],
                  claude_pane=rec["claude_pane"], shell_pane=rec["shell_pane"], reattached=wt.reattached,
-                 copied=len(copied), title=rec["title"], kind=rec["kind"], target=rec["target"])
+                 copied=len(copied), title=rec["title"], kind=rec["kind"], target=rec["target"],
+                 split=rec["split"])
         if a.note:
             append_note(name, a.note)
     except BaseException:
@@ -390,6 +417,8 @@ def cmd_new(a):
     where = f"{wt.worktree} on {wt.branch}" if wt.branch else wt.worktree
     if review:
         where += " reviewing " + (" ".join(review_target(target)) if target else "the current changes")
+    if task:
+        where += " (a task" + ("" if split else ", no shell pane") + ")"
     tag = " (reattached)" if wt.reattached else ""
     # "existed" answers --if-absent; without it the record is printed as it is.
     emit(a, dict(rec, existed=False) if if_absent else rec, f"{name}: {where}{tag} (tab {rec['tab_id']}, claude {rec['claude_pane']})")
@@ -486,6 +515,9 @@ def cmd_sh(a):
     if not text.strip():
         return usage_error("sh", "no command given (a bare Enter is never typed into a live pane)")
     rec = load_record(a.name)
+    if not rec.get("shell_pane") and not rec["split"]:
+        log_warn("no shell pane", name=rec["name"])
+        raise UserError(f"{rec['name']} was opened without a shell pane; open {rec['name']} --shell adds one")
     return type_into(rec, "shell_pane", text, "shell")
 
 
@@ -519,10 +551,19 @@ def cmd_open(a):
         pane = rec["claude_pane"]
         if a.shell and rec.get("shell_pane") in live:
             pane = rec["shell_pane"]
+        elif a.shell and not rec["split"]:
+            # Opened as Claude alone: the shell is asked for now, so the tab
+            # is split, and it is a split tab from here on (a reopen too).
+            pane = term.add_shell(rec["claude_pane"], f"cd {shlex.quote(rec['worktree'])}")
+            rec["shell_pane"], rec["split"] = pane, True
+            save_record(rec)
+            log_info("shell added", name=rec["name"], shell_pane=pane)
         if not term.focus(pane):
             raise UserError(f"pane of {a.name} vanished while focusing it")
         action = "focused"
     else:
+        if a.shell and not rec["split"]:
+            rec["split"] = True     # the reopened tab gets the shell that was asked for
         how = remake_tab(rec, term, live)
         action = "reopened (claude --continue)" if how == "continue" else "reopened"
     emit(a, {"name": a.name, "action": action.split(" ")[0], "tab_id": rec.get("tab_id", ""),
@@ -633,9 +674,10 @@ def cmd_move(a):
 
 
 def cmd_mode(a):
-    """What the session is for: coding (the default) or review. A review
-    sits in the board's REVIEWS section, in its own order, whatever section
-    it would otherwise be in; nothing else differs. With a mode it is set
+    """What the session is for: coding (the default), review or task. A
+    review sits in the board's REVIEWS section, in its own order, whatever
+    section it would otherwise be in; a task sits with the coding rows;
+    nothing else differs (the label does not add or remove a shell pane). With a mode it is set
     (a session you adopted, or opened as coding, becomes a review and back),
     without one it is printed. Storage only: the tab is not touched."""
     rec = load_record(a.name)
@@ -1080,7 +1122,14 @@ def build_parser():
          arg("--mode", choices=savannah_core.KINDS, default=savannah_core.DEFAULT_KIND,
              help="what the session is for (default coding). review: the first prompt is "
                   "/code-review on --target, the worktree is detached at the code under "
-                  "review (no branch is made), and the board lists it under REVIEWS"),
+                  "review (no branch is made), and the board lists it under REVIEWS. "
+                  "task: --prompt run in --dir as it is (any directory, no git needed, no "
+                  "worktree, no branch), Claude alone in the tab unless --shell"),
+         arg("--dir", metavar="PATH",
+             help="with --mode task, the directory Claude runs in, exactly as given "
+                  "(~ expands; default: cwd)"),
+         flag("--shell", "with --mode task, add the shell pane under Claude (every other "
+                         "mode always has it); open NAME --shell adds it later"),
          arg("--target", default="", metavar="T",
              help="with --mode review, what to review: a pull request (123, #123 or its URL; "
                   "fetched from origin) or a branch. Without one the review is of the repo's "
@@ -1123,7 +1172,8 @@ def build_parser():
     verb("jump", cmd_jump, "focus the Claude pane (or --shell)", name, flag("--shell"), json=False)
     verb("open", cmd_open,
          "focus the tab, or open it again (new tab + split, claude --continue) when it is gone",
-         name, flag("--shell", "focus the shell pane instead"))
+         name, flag("--shell", "focus the shell pane instead; a tab opened without one "
+                               "(a task) gets it now"))
     verb("adopt", cmd_adopt,
          "take a Claude Code tab you opened yourself into a named work "
          "session (no new tab, no worktree; its hook file names the "
@@ -1163,9 +1213,9 @@ def build_parser():
          arg("--rank", type=int, metavar="N",
              help="order inside the section, lower first (a new session ranks by its creation time)"))
     verb("mode", cmd_mode,
-         "what the session is for: coding or review (a review sits in the board's "
+         "what the session is for: coding, review or task (a review sits in the board's "
          "REVIEWS section); no mode prints it",
-         name, arg("kind", nargs="?", choices=savannah_core.KINDS, metavar="coding|review"))
+         name, arg("kind", nargs="?", choices=savannah_core.KINDS, metavar="coding|review|task"))
     verb("rename", cmd_rename,
          "a new name for the record (notes and status travel; the worktree, "
          "the branch and the tab keep the old name)",

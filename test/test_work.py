@@ -218,7 +218,7 @@ def test_new_no_worktree(h):
     check(rec.get("prompt") == 'say hi "there"', "prompt recorded")
     check(set(rec) == {"name", "repo", "worktree", "branch", "created", "updated", "terminal",
                        "tab_id", "claude_pane", "shell_pane", "prompt", "adopted", "priority", "rank",
-                       "title", "kind", "target"},
+                       "title", "kind", "target", "split"},
           "record has exactly the contract fields")
     check(rec.get("priority") == "active" and rec.get("rank") == rec.get("created"),
           "a new session is active, ranked by its creation time")
@@ -2215,6 +2215,114 @@ def test_log(h):
 
 
 # The sections, in the order they must run (see WorkHarness).
+def test_task(h):
+    """new --mode task: a prompt run in any directory as it is, Claude alone
+    in the tab unless --shell; open --shell adds the shell later."""
+    h.clear_log()                       # a fresh fake world: ids restart at 1
+    plain = os.path.join(h.tmp, "plain dir", "sub")     # no git anywhere above it, a space in it
+    os.makedirs(plain)
+    qd = shlex.quote(plain)
+
+    # What the flags refuse, before anything is made.
+    for args, why in (
+            (["new", "t-x1", "--dir", plain], "--dir without --mode task"),
+            (["new", "t-x1", "--mode", "task", "--repo", h.repo], "--mode task with --repo"),
+            (["new", "t-x1", "--mode", "task", "--dir", plain, "--branch", "b"], "--mode task with --branch"),
+            (["new", "t-x1", "--mode", "task", "--dir", " "], "an empty --dir")):
+        args[1] = "task-x"
+        p = h.run(args)
+        check(p.returncode == 2 and p.stderr.startswith("new:"), f"{why} is a usage error ({p.returncode}, {p.stderr.strip()})")
+    j = h.run_json(["new", "task-x", "--mode", "task", "--dir", os.path.join(h.tmp, "nope"), "--json"], rc=1)
+    check(j.get("code") == "repo" and "not a directory" in j.get("error", ""), f"a --dir that is not there is refused ({j})")
+    check(not os.path.exists(os.path.join(h.workroot, "task-x")) and h.calls() == [],
+          "a refused task leaves no record and makes no tab")
+
+    # A task: the directory exactly as given, one pane, no split, no git.
+    rec = h.run_json(["new", "dig", "--mode", "task", "--dir", plain, "--prompt", "why did it fail", "--json"])
+    check(rec.get("kind") == "task" and rec.get("split") is False, f"a task is kind task, not split ({rec})")
+    check(rec.get("worktree") == plain == rec.get("repo") and rec.get("branch") == "",
+          f"a task runs in --dir as given: worktree == repo == the directory, no branch ({rec})")
+    check(rec.get("claude_pane") == "PANE-C-1" and rec.get("shell_pane") == "", f"a task has a Claude pane and no shell pane ({rec})")
+    check(h.called(["session", "run", "--session", "PANE-C-1", "--"],
+                   last=f" cd {qd} && claude -n dig 'why did it fail'") >= 0,
+          f"claude starts in the directory with the prompt ({h.calls()})")
+    check(h.called(["session", "split"]) < 0, "a task's tab is not split")
+    check(h.record("dig") == rec, "the task's record on disk matches --json")
+    p = h.run(["new", "dig2", "--mode", "task", "--dir", plain])
+    check(p.returncode == 0 and "(a task, no shell pane)" in p.stdout, f"new says it is a task with no shell ({p.stdout.strip()})")
+    check(h.run(["rm", "dig2"]).returncode == 0, "a task is removed like any session")
+
+    # It sits with the coding rows, and ls carries the kind.
+    row = next(r for r in h.run_json(["ls", "--json"]) if r["name"] == "dig")
+    check(row["kind"] == "task" and row["split"] is False and row["priority"] == "active",
+          f"ls --json carries the task (kind, split, the default section) ({row})")
+    check(h.sw.savannah_core.section_of(row, True) == "active", "a live task sits in ACTIVE, not in a section of its own")
+
+    # sh has no pane to type into and says how to get one.
+    p = h.run(["sh", "dig", "ls"])
+    check(p.returncode == 1 and "without a shell pane" in p.stderr and "open dig --shell" in p.stderr,
+          f"sh on a task with no shell says so ({p.stderr.strip()})")
+
+    # open --shell splits the live tab once; from then on it is a split tab.
+    h.clear_log(keep_state=True)
+    j = h.run_json(["open", "dig", "--shell", "--json"])
+    rec = h.record("dig")
+    check(j.get("action") == "focused" and j.get("shell_pane") == "PANE-S-1" == rec["shell_pane"] and rec["split"] is True,
+          f"open --shell adds the shell pane and records it ({j}, {rec})")
+    i_split = h.called(["session", "split", "--session", "PANE-C-1"])
+    i_cd = h.called(["session", "run", "--session", "PANE-S-1", "--"], last=f" cd {qd}")
+    i_focus = h.called(["session", "focus", "PANE-S-1"])
+    check(-1 < i_split < i_cd < i_focus, f"split, cd into the directory, then focus the new pane ({h.calls()})")
+    h.clear_log(keep_state=True)
+    check(h.run(["open", "dig", "--shell"]).returncode == 0 and h.called(["session", "split"]) < 0,
+          "a second open --shell focuses the pane it has; no second split")
+    check(h.run(["sh", "dig", "ls"]).returncode == 0, "sh types into the added shell pane")
+    check(h.run(["rm", "dig"]).returncode == 0 and os.path.isdir(plain), "rm closes the tab and leaves the directory")
+
+    # --shell at the start: the split from the first moment.
+    h.clear_log()
+    rec = h.run_json(["new", "dig", "--mode", "task", "--dir", plain, "--shell", "--json"])
+    check(rec["split"] is True and rec["shell_pane"] == "PANE-S-1"
+          and h.called(["session", "run", "--session", "PANE-S-1", "--"], last=f" cd {qd}") >= 0,
+          f"a task with --shell has the shell pane, in the directory ({rec})")
+    check(h.run(["rm", "dig"]).returncode == 0, "the split task is removed")
+
+    # A task gone with its tab comes back as it was made: alone, or (asked
+    # for with open --shell) split.
+    h.clear_log()
+    h.run_json(["new", "dig", "--mode", "task", "--dir", plain, "--json"])
+    h.clear_log()                       # the fake forgets its panes: the tab is gone
+    j = h.run_json(["open", "dig", "--json"])
+    check(j.get("action") == "reopened" and j.get("shell_pane") == "" and h.called(["session", "split"]) < 0,
+          f"a task reopens as Claude alone ({j})")
+    h.clear_log()
+    j = h.run_json(["open", "dig", "--shell", "--json"])
+    rec = h.record("dig")
+    check(j.get("action") == "reopened" and rec["shell_pane"] == "PANE-S-1" and rec["split"] is True,
+          f"open --shell on a gone task reopens it split ({j})")
+
+    # A task inside a git repository: still the directory as given, never
+    # the repository root, and rm never asks git anything about it.
+    check(h.run(["rm", "dig"]).returncode == 0, "the reopened task is removed")
+    if h.have_git:
+        inner = os.path.join(h.repo, "task-inner")
+        os.makedirs(inner, exist_ok=True)
+        rec = h.run_json(["new", "inner", "--mode", "task", "--dir", inner, "--json"])
+        check(rec["worktree"] == inner == rec["repo"],
+              f"a task in a subdirectory of a repo runs there, not at the repo root ({rec})")
+        p = h.run(["rm", "inner"])
+        check(p.returncode == 0 and os.path.isdir(inner) and os.path.isdir(os.path.join(h.repo, ".git")),
+              f"rm of that task touches neither the directory nor the repo ({p.stderr.strip()})")
+        shutil.rmtree(inner, ignore_errors=True)
+
+    # mode knows the third kind.
+    h.run_json(["new", "dig", "--mode", "task", "--dir", plain, "--json"])
+    check(h.run_json(["mode", "dig", "--json"]).get("kind") == "task", "mode prints task")
+    check(h.run_json(["mode", "dig", "coding", "--json"]).get("kind") == "coding"
+          and h.record("dig")["split"] is False, "mode relabels; it does not add a shell pane")
+    check(h.run(["rm", "dig"]).returncode == 0, "the last task is removed")
+
+
 SECTIONS = (
     test_module_units,
     test_bad_usage,
@@ -2241,6 +2349,7 @@ SECTIONS = (
     test_cli_entry_points,
     test_title,
     test_log,
+    test_task,
 )
 
 

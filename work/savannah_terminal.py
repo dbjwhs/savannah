@@ -50,11 +50,19 @@ class Terminal:
 
     kind = ""
 
-    def create_split_tab(self, name, upper_cmd, lower_cmd, detached=False, background=False):
+    def create_split_tab(self, name, upper_cmd, lower_cmd, detached=False, background=False, split=True):
         """-> {"tab_id", "claude_pane", "shell_pane"}; raises UserError.
         detached: in a window of its own instead of a tab in the group.
         background: the tab (and pane) the window showed before stays the
-        one it shows, so a script making tabs never takes the keyboard."""
+        one it shows, so a script making tabs never takes the keyboard.
+        split=False: the upper pane alone, no shell under it (lower_cmd is
+        not used and "shell_pane" comes back ""); add_shell splits it later."""
+        raise NotImplementedError
+
+    def add_shell(self, pane_id, cmd):
+        """Split the pane and run cmd in the new pane under it: the shell a
+        tab made with split=False did not get. -> the new pane's id; raises
+        UserError (pane gone, the terminal refused)."""
         raise NotImplementedError
 
     def tab_of(self, pane_id):
@@ -264,7 +272,19 @@ class ITerm(Terminal):
             raise
         return {"tab_id": tab, "pane": cs}
 
-    def create_split_tab(self, name, upper_cmd, lower_cmd, detached=False, background=False):
+    def add_shell(self, pane_id, cmd):
+        ss = self._created(self.ok(["session", "split", "--session", pane_id], "split"), "split")
+        try:
+            self.ok(["session", "run", "--session", ss, "--", " " + cmd], "run")
+        except BaseException:
+            try:
+                self.run(["session", "close", "--session", ss, "--force"])
+            except Exception:
+                pass
+            raise
+        return ss
+
+    def create_split_tab(self, name, upper_cmd, lower_cmd, detached=False, background=False, split=True):
         tab, cs, shown = self._new_tab(detached, background)
         ss = ""
         try:
@@ -278,8 +298,9 @@ class ITerm(Terminal):
             # title), so a name set before it is gone at once. Best effort
             # anyway; `claude -n <name>` names the tab while Claude runs.
             self.ok(["session", "set-name", "--session", cs, "--", name], "set-name")
-            ss = self._created(self.ok(["session", "split", "--session", cs], "split"), "split")
-            self.ok(["session", "run", "--session", ss, "--", " " + lower_cmd], "run")
+            if split:
+                ss = self._created(self.ok(["session", "split", "--session", cs], "split"), "split")
+                self.ok(["session", "run", "--session", ss, "--", " " + lower_cmd], "run")
         except BaseException:
             # Any failure after the tab exists closes it so no orphan survives.
             try:
