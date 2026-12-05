@@ -24,6 +24,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 const (
@@ -332,7 +333,8 @@ func shortStamp(stamp, today string) string {
 // column, as wide as the widest, a shorter one (today's, time only) set
 // against its right edge, so every body starts in the same place and a
 // short stamp never reads as one cut off. Every line fits in w visible
-// runes, which padTo relies on.
+// runes, which padTo relies on. Every other entry's body is tinted
+// (noteBanded), so the lines of one note read as one block.
 func noteLines(entries []noteEntry, w int, today string) []string {
 	stamps := make([]string, len(entries))
 	col := 0
@@ -350,6 +352,9 @@ func noteLines(entries []noteEntry, w int, today string) []string {
 		first := true
 		for _, ln := range strings.Split(e.body, "\n") {
 			for _, piece := range wrapWords(ln, w-runeLen(indent)) {
+				if noteBanded(i) {
+					piece = noteBandStyle.Render(piece)
+				}
 				if first && col > 0 {
 					out = append(out, stamp+"  "+piece)
 				} else {
@@ -364,6 +369,15 @@ func noteLines(entries []noteEntry, w int, today string) []string {
 	}
 	return out
 }
+
+// noteBandStyle tints every other note: a pale blue on a dark terminal, a
+// deep one on a light terminal, close enough to plain text to stay quiet.
+var noteBandStyle = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "24", Dark: "153"})
+
+// noteBanded reports whether the entry at ndx (oldest is 0) is a tinted
+// one. It counts from the oldest, so a new note never changes the colour
+// of the notes above it.
+func noteBanded(ndx int) bool { return ndx%2 == 1 }
 
 // wrapWords word-wraps one line to w runes (a word longer than w is split).
 // An empty line stays one empty line.

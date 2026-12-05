@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // wideBoard is boardWith plus the record data the wide layout and the panel
@@ -442,6 +443,34 @@ func TestPanelLinesExactHeight(t *testing.T) {
 	joined := strings.Join(narrow, "\n")
 	if len(narrow) != 12 || !strings.Contains(joined, "NOTES (2)") || !strings.Contains(joined, "LAST REPLY") || strings.Contains(joined, "│") {
 		t.Errorf("one-column panel:\n%s", joined)
+	}
+}
+
+// Every other note is tinted, counted from the oldest, and the tint is on
+// every line of the note's body, not on the stamp.
+func TestNoteLinesBandEveryOtherNote(t *testing.T) {
+	for ndx, want := range []bool{false, true, false, true} {
+		if noteBanded(ndx) != want {
+			t.Errorf("noteBanded(%d) = %v, want %v", ndx, !want, want)
+		}
+	}
+	old := noteBandStyle
+	noteBandStyle = lipgloss.NewStyle().Transform(func(s string) string { return "[" + s + "]" })
+	defer func() { noteBandStyle = old }()
+	entries := []noteEntry{
+		{stamp: "2026-11-25 11:01", body: "first"},
+		{stamp: "2026-11-25 11:21", body: "second wraps onto another line"},
+		{stamp: "2026-11-25 11:31", body: "third"},
+	}
+	got := strings.Join(noteLines(entries, 24, "2026-11-25"), "\n")
+	want := strings.Join([]string{
+		"11:01  first",
+		"11:21  [second wraps onto]",
+		"       [another line]",
+		"11:31  third",
+	}, "\n")
+	if got != want {
+		t.Errorf("noteLines:\n%s\nwant:\n%s", got, want)
 	}
 }
 

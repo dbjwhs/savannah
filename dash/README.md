@@ -312,7 +312,8 @@ row: its name, path, branch, tab and state on one line (plus "later" when
 it sits in LATER and "polling" while a report is live), the last prompt
 its Claude was given under that, its progress report when there is one,
 then its notes (every entry, oldest first,
-the newest kept when they do not fit) beside the end of its Claude's last
+the newest kept when they do not fit, every other entry tinted pale blue
+so the lines of one note read as one block) beside the end of its Claude's last
 reply (`work output --last 1`; a "(N more lines above)" marker says when
 it was cut, and Ctrl-O shows it all). Under 90 columns the two halves
 stack; under about 20 lines the panel is left out. The reply is fetched
