@@ -5,7 +5,7 @@
 // commit of the song it links, and whether the checkout has moved since the
 // binaries were built. The header ends with the short form, dim:
 //
-//	v0.1.0 b815b01 · song 960df06
+//	v0.1.0 b815b01 · song 1.0.0 960df06
 //
 // with "-dirty" after a commit built from changed files and a yellow
 // "rebuild" when the checkout is newer than the build (the Python tools run
@@ -71,7 +71,11 @@ func versionLabel(r versionReport) string {
 	if r.Savannah.Version == "" {
 		return ""
 	}
-	return "v" + r.Savannah.Version + " " + commitLabel(r.Savannah) + " · song " + commitLabel(r.Song)
+	song := commitLabel(r.Song)
+	if r.Song.Version != "" {
+		song = r.Song.Version + " " + song
+	}
+	return "v" + r.Savannah.Version + " " + commitLabel(r.Savannah) + " · song " + song
 }
 
 func (m model) updateVersion(msg versionMsg) (tea.Model, tea.Cmd) {

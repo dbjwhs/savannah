@@ -323,7 +323,7 @@ means tracked files differed from it when it was built. `CI pin` is the
 song commit CI tests against (`SONG_REF`); when the linked song is another
 one the line says so. `./install.sh` prints the report as its last step,
 the board's header ends with the short form (`v0.1.0 b815b01 · song
-960df06`), and the board writes it to the log once at start.
+1.0.0 960df06`), and the board writes it to the log once at start.
 
 `work/`, `hooks/` and `shim/` are Python run straight from the checkout,
 so they are always what is on disk and carry no stamp. When the checkout

@@ -22,12 +22,12 @@ func TestVersionOnTheHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, _ = send(m, versionMsg{report: r})
-	if got := m.headerLine(); !strings.HasSuffix(got, "v0.1.0 b815b01 · song db5d9eb-dirty") {
+	if got := m.headerLine(); !strings.HasSuffix(got, "v0.1.0 b815b01 · song 1.0.0 db5d9eb-dirty") {
 		t.Errorf("header with a version: %q", got)
 	}
 	r.Stale = true
 	m, _ = send(m, versionMsg{report: r})
-	if got := m.headerLine(); !strings.HasSuffix(got, "song db5d9eb-dirty rebuild") {
+	if got := m.headerLine(); !strings.HasSuffix(got, "song 1.0.0 db5d9eb-dirty rebuild") {
 		t.Errorf("a checkout past the build says rebuild: %q", got)
 	}
 
@@ -40,7 +40,7 @@ func TestVersionOnTheHeader(t *testing.T) {
 	if got := versionLabel(versionReport{}); got != "" {
 		t.Errorf("empty report: %q", got)
 	}
-	if got := versionLabel(versionReport{Savannah: buildStamp{Version: "0.1.0"}, Song: buildStamp{Version: "1.0.0"}}); got != "v0.1.0 no commit · song no commit" {
+	if got := versionLabel(versionReport{Savannah: buildStamp{Version: "0.1.0"}, Song: buildStamp{Version: "1.0.0"}}); got != "v0.1.0 no commit · song 1.0.0 no commit" {
 		t.Errorf("a build outside git: %q", got)
 	}
 	if got := strings.Join(versionArgs(), " "); got != "--version --json" {
