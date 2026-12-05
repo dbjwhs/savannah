@@ -20,7 +20,9 @@
 #   4. merges the session-status hook into ~/.claude/settings.json
 #      (hooks/install.py: idempotent, backs the file up);
 #   5. links build/savannah into --bin DIR (default ~/.local/bin) and tells
-#      you if that directory is not on your PATH.
+#      you if that directory is not on your PATH;
+#   6. prints what it built (savannah --version: the versions and git commits
+#      of savannah and of the song it links).
 #
 # What it does not do: install git, cmake, a compiler, Go, Python or iTerm2
 # (brew or apt do that), configure the mesh (savannahd, keys, mDNS), or
@@ -161,6 +163,10 @@ if [ "$test" = 1 ]; then
     say "running the tests"
     run ctest --test-dir "$here/build" --output-on-failure
 fi
+
+# ---- 8. what was built -------------------------------------------------------
+say "built"
+run "$here/build/savannah" --version
 
 say "done"
 echo "  start the board:      savannah"

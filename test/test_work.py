@@ -2018,6 +2018,20 @@ def test_cli_entry_points(h):
               f"savannah --group execs the dash with its flags ({d})")
         p = run_cli(["--help"], extra_env={"SAVANNAH_DASH_BIN": fake_dash, "DASH_MARKER": dash_marker})
         check(p.returncode == 2 and "usage: savannah" in p.stderr, "savannah --help is the CLI's usage, not the dash")
+        # --version is the CLI's own: this build and its song, never the dash.
+        p = run_cli(["--version"], extra_env={"SAVANNAH_DASH_BIN": fake_dash, "DASH_MARKER": dash_marker})
+        vlines = p.stdout.splitlines()
+        check(p.returncode == 0 and len(vlines) >= 2 and re.match(r"savannah \d+\.\d+\.\d+ \(", vlines[0])
+              and re.match(r"song     \d+\.\d+\.\d+ \(", vlines[1]),
+              f"savannah --version names savannah and song (rc {p.returncode}: {p.stdout!r})")
+        p = run_cli(["--version", "--json"])
+        v = json.loads(p.stdout) if p.returncode == 0 else {}
+        check(set(v) == {"savannah", "song", "song_pin", "off_pin", "checkout", "stale"}
+              and set(v["savannah"]) == {"version", "commit", "date", "dirty"} == set(v["song"]),
+              f"savannah --version --json is the report ({p.stdout!r})")
+        check(run_cli(["version"]).stdout == run_cli(["--version"]).stdout, "savannah version is the same report")
+        p = run_cli(["--version", "--nope"])
+        check(p.returncode == 2 and "--json" in p.stderr, "an unknown flag after --version is a usage error (2)")
         p = run_cli([], extra_env={"SAVANNAH_DASH_BIN": os.path.join(h.tmp, "no-dash"), "PATH": h.tmp})
         check(p.returncode == 1 and "go build" in p.stderr and "SAVANNAH_DASH_BIN" in p.stderr,
               f"bare savannah without a dash says how to build it (rc {p.returncode}: {p.stderr.strip()})")

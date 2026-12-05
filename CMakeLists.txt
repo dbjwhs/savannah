@@ -69,6 +69,26 @@ add_custom_command(
     COMMENT "songc: idl/agent.song -> generated/savannah.hpp")
 add_custom_target(savannah_idl DEPENDS ${GEN_DIR}/savannah.hpp)
 
+# ---- build stamp -----------------------------------------------------------
+# The version and this checkout's git commit, read on every build (not at
+# configure time, which a `git pull` does not rerun) and written only when
+# it changed. `savannah --version` reports it beside song's own stamp, which
+# comes from the libsong it links (song::build_info()).
+if(NOT EXISTS ${SONG_ROOT}/include/song/build_info.hpp)
+    message(FATAL_ERROR
+        "song at ${SONG_ROOT} is too old for this savannah (no song/build_info.hpp). "
+        "Update and rebuild it: ./install.sh --pull")
+endif()
+add_custom_target(savannah_build_info
+    COMMAND ${CMAKE_COMMAND}
+        -DSRC=${CMAKE_CURRENT_SOURCE_DIR}
+        -DOUT=${GEN_DIR}/savannah_build_info.inc
+        -DVERSION=${PROJECT_VERSION}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_info.cmake
+    BYPRODUCTS ${GEN_DIR}/savannah_build_info.inc
+    COMMENT "savannah build stamp"
+    VERBATIM)
+
 # ---- core library ----------------------------------------------------------
 add_library(savannah_core STATIC
     src/config.cpp
@@ -76,10 +96,11 @@ add_library(savannah_core STATIC
     src/stream_json.cpp
     src/agent_process.cpp
     src/task_supervisor.cpp
+    src/version.cpp
 )
 target_include_directories(savannah_core PUBLIC src ${GEN_DIR})
 target_link_libraries(savannah_core PUBLIC song)
-add_dependencies(savannah_core savannah_idl)
+add_dependencies(savannah_core savannah_idl savannah_build_info)
 
 # ---- binaries ---------------------------------------------------------------
 add_executable(savannahd src/savannahd.cpp)
@@ -136,6 +157,7 @@ endfunction()
 
 savannah_test(test_config)
 savannah_test(test_json)
+savannah_test(test_version)
 savannah_test(test_stream_json)
 savannah_test(test_agent_process TIMEOUT 60)
 savannah_test(test_integration_echo DAEMON TIMEOUT 60)

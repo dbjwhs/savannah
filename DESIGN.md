@@ -7,7 +7,7 @@ landed** (task mesh, session handoff, local-session attention, local work
 sessions). Two-machine acceptance ran 7/29/2026 (both platforms in one
 `savannah ls`, bidirectional HMAC asks); the peer MCP shim landed the same
 day and completed the payoff loop live: MCP tool call on the mac, answer
-streamed back from the linux node. 19 ctest suites plus the dash's Go tests
+streamed back from the linux node. 20 ctest suites plus the dash's Go tests
 (counted 11/25/2026); live-CLI and mDNS suites opt-in. CI on GitHub Actions
 since 11/25/2026, song pinned.
 
@@ -1320,3 +1320,52 @@ in NOW/ACTIVE/LATER, the path is free text.
    only once, reopen alone and reopen split, a task in a subdirectory of
    a repository and its `rm`, `mode`. `test_shim.py` `test_work_task`.
    `dash/work_test.go`: the three-way Mode, `TestTaskDialog`.
+
+### 12/4/2026 (versions: which build is this, for savannah and for song)
+
+The owner asked for version information for both projects, late: a paste
+from the work machine could not say which savannah or which song had
+produced it, and neither binary printed anything.
+
+1. **The commit is the version.** The numbers stay where they are
+   (savannah 0.1.0, song 1.0.0) and the git commit beside them is what
+   tells two builds apart: `0.1.0 (b815b01, 2026-12-04)`, `-dirty` when
+   tracked files differed. Rejected: bumping the number per change, which
+   nobody would keep up, and tags, which say nothing about the commits
+   between them.
+2. **Stamped on every build, not at configure time.** A `git pull` does
+   not rerun cmake's configure step, so a configure-time stamp would name
+   the commit of the first build forever. Each repo has a
+   `cmake/build_info.cmake` run by a custom target on every build; it
+   writes its `.inc` only when the text changed, so an unchanged build
+   recompiles nothing. A source directory that is not the top of its own
+   checkout gets no commit, so an unpacked archive inside another
+   repository never reports that repository's commit.
+3. **song reports itself.** `song::build_info()` and `build_string()`
+   (`song/build_info.hpp`) are compiled into `libsong.a`, and `songc
+   --version` prints the same. savannah's song line is read from the
+   library it links, which is the song in use; reading the song checkout
+   at savannah's build time would name whatever was checked out, built or
+   not. The cost: savannah now needs a song with that header, and CMake
+   says so (`./install.sh --pull`) when it is missing. The CI pin moves
+   for it to `960df06`, in its own commit.
+4. **Where it shows.** `savannah --version [--json]` (answered before the
+   board or any song code; `savannah version` is the same), the last step
+   of `install.sh`, the end of the board's header, and one INFO line in
+   the log at the board's start. The report also carries CI's `SONG_REF`
+   and flags a linked song that is another commit.
+5. **The Python half has no stamp.** `work/`, `hooks/` and `shim/` run
+   from the checkout. `--version` reads the checkout's commit at run time
+   (one `git rev-parse`) and says when it has moved past the binaries;
+   the board's header says `rebuild`.
+6. **Not done.** `savannahd --version`; the version of a peer node over
+   the mesh (it would be a field of `info`, an IDL change); the dash's own
+   stamp (it reports the savannah that started it, and a dash built from
+   an older checkout than that binary is not noticed); uncommitted
+   changes made after the build.
+7. **Tests.** song: `BuildInfoTest` (every shape of the line, this
+   build's stamp) and the ctest `songc_version`. savannah: `test_version`
+   (text, JSON, stale, off the pin, dirty, no git), `test_work.py` (the
+   built CLI: `--version`, `--json`, `version`, a bad flag),
+   `test_install.py` (the report is the last step, once),
+   `dash/version_test.go` (the header).

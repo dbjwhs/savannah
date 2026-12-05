@@ -73,6 +73,9 @@ type model struct {
 	filter  string        // the filter in force: only matching rows are on the board (find.go; Ctrl-K)
 	prompt  promptState   // what the prompt line is for: the row, the filter, a name, a title, a note
 
+	version      string // the build, as the header shows it; "" until read or when unknown (version.go)
+	versionStale bool   // the checkout has moved past the binaries
+
 	// Naming the tabs the owner opened by hand (autoname.go).
 	autoname  bool            // on: plain tabs with a prompt are named through `work autoname`
 	naming    bool            // one `work autoname` is in flight
@@ -301,7 +304,7 @@ func (m model) sectionCounts() (sessions, tasks int) {
 
 func (m model) Init() tea.Cmd {
 	cmds := []tea.Cmd{textinput.Blink, fetchTickCmd(), readSessionsCmd(), titlesCmd(), titleTickCmd(),
-		m.snapshotsCmd(), m.recoverCmd(true, true)}
+		m.snapshotsCmd(), m.recoverCmd(true, true), m.versionCmd()}
 	if m.mesh.on {
 		if m.mesh.pin == "" {
 			cmds = append(cmds, m.discoverCmd(), discoverTickCmd())
@@ -354,6 +357,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateSnapshot(msg)
 	case recoverDoneMsg:
 		return m.updateRecover(msg)
+	case versionMsg:
+		return m.updateVersion(msg)
 	case nodesMsg, tasksMsg, taskDoneMsg, discoverTick:
 		return m.updateMesh(msg)
 	case jumpMsg, dismissMsg:

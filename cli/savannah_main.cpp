@@ -57,6 +57,7 @@
 #include "config.hpp"         // load_hmac_key, kDefaultAgentTimeoutMs
 #include "json.hpp"           // --json output
 #include "stream_json.hpp"    // ChunkKind, result_ok
+#include "version.hpp"        // --version
 #include "wire_ids.hpp"       // mesh mDNS type
 
 // No `using namespace song`: the project namespace is `savannah` and the
@@ -81,7 +82,8 @@ constexpr u32 kStreamMarginMs = 30000;
 
 int usage() {
     std::cerr <<
-        "usage: savannah [--group] [--fade DUR] [--no-mouse] the work board (your Claude tabs; needs dash/savannah-dash built)\n"
+        "usage: savannah --version [--json]  this build and its song: versions and git commits\n"
+        "       savannah [--group] [--fade DUR] [--no-mouse] the work board (your Claude tabs; needs dash/savannah-dash built)\n"
         "       savannah mesh [--key FILE]  the board with the mesh workers too\n"
         "       savannah hub [DIR] [--no-launch] [--json]\n"
         "       savannah work <new|ls|open|repos|note|notes|say|sh|jump|output|rm> ...\n"
@@ -656,8 +658,28 @@ int run_command(ServiceConnection& conn, const Cli& cli) {
 
 }  // namespace
 
+// `savannah --version [--json]` (or `savannah version`): this build and the
+// song it links. Answered here, before the board or any song code.
+int run_version(int argc, char** argv) {
+    bool json = false;
+    for (int i = 2; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--json") == 0) {
+            json = true;
+        } else {
+            std::cerr << "savannah: --version takes only --json, not " << argv[i] << "\n";
+            return 2;
+        }
+    }
+    const savannah::VersionReport report = savannah::version_report();
+    std::cout << (json ? savannah::version_json(report) : savannah::version_text(report));
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc == 1) return exec_dash(argv[0], {});
+    if (std::strcmp(argv[1], "--version") == 0 || std::strcmp(argv[1], "version") == 0) {
+        return run_version(argc, argv);
+    }
     if (std::strncmp(argv[1], "--", 2) == 0 && std::strcmp(argv[1], "--help") != 0) {
         // Flags before any verb are the board's (`savannah --group`).
         return exec_dash(argv[0], tail(argc, argv, 1));

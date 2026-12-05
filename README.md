@@ -121,7 +121,7 @@ on why this was built on song and how code that depends on an LLM is tested.
   back, in either direction. Wrong or missing keys are rejected before
   any dispatcher runs.
 - **Deterministic tests, zero tokens**: everything above is covered by
-  19 ctest suites. The mesh suites drive `fake-claude`, a scenario-driven
+  20 ctest suites. The mesh suites drive `fake-claude`, a scenario-driven
   stand-in that speaks the exact stream-json subset savannahd parses; the
   local tooling runs against a fake `it2`, a fake iTerm2 API socket and
   throwaway git repos. Two suites are opt-in: mDNS self-discovery
@@ -283,7 +283,8 @@ builds savannah, builds `dash/savannah-dash` when `go` is on PATH, merges
 the session hook into `~/.claude/settings.json` (`hooks/install.py`,
 idempotent, backs the file up) and links `build/savannah` into
 `~/.local/bin` (`--bin DIR` for elsewhere; it tells you if that directory
-is not on your PATH). Every step is safe to repeat. It does not install
+is not on your PATH), then prints what it built (`savannah --version`).
+Every step is safe to repeat. It does not install
 git, cmake, a compiler, Go, Python or iTerm2, does not configure the mesh
 (`savannahd`, keys, mDNS), and does not restart Claude Code tabs that are
 already open. `--no-hook`, `--no-link`, `--release`, `--song DIR`.
@@ -301,6 +302,40 @@ ctest --test-dir build --output-on-failure
 ```
 
 `songc` generates the wire code from `idl/agent.song` at build time.
+
+### Which build is this
+
+```bash
+savannah --version
+# savannah 0.1.0 (b815b01, 2026-12-04)
+# song     1.0.0 (960df06, 2026-12-04)   CI pin: 960df06
+savannah --version --json    # the same as one object, for a script
+```
+
+Each line is a version number and the git commit that piece was built
+from, with the commit's date. The numbers do not move per change; the
+commits are what tell two builds apart. Both stamps are read on every
+build, not at configure time, so a pull followed by `./install.sh` is
+always reported right. The song line comes from the `libsong.a` this
+binary links (`song::build_info()`), so it is the song actually in use,
+whatever the song checkout has moved to since. `-dirty` after a commit
+means tracked files differed from it when it was built. `CI pin` is the
+song commit CI tests against (`SONG_REF`); when the linked song is another
+one the line says so. `./install.sh` prints the report as its last step,
+the board's header ends with the short form (`v0.1.0 b815b01 · song
+960df06`), and the board writes it to the log once at start.
+
+`work/`, `hooks/` and `shim/` are Python run straight from the checkout,
+so they are always what is on disk and carry no stamp. When the checkout
+has moved past the commit the binaries were built from, `--version` adds a
+note saying so and the board's header says `rebuild`.
+
+What it does not do: bump the version number (0.1.0 until a release means
+something), report a commit for a build made outside a git checkout (`no
+git commit`), notice uncommitted changes made after the build, or tell you
+what a peer node is running (`savannah info <node>` does not carry it).
+`savannahd` has no `--version` of its own; it is built in the same step
+as `savannah`.
 
 ## Try it (zero tokens)
 

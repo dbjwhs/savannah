@@ -155,7 +155,13 @@ close the LATER section in attention order (waiting first, then working,
 done, idle). Attention never reorders a named row: a session that needs
 you keeps its place and gets the glyph, the colour and the "N need you"
 count instead, because a row that jumps while you reach for it is worse
-than a glance at the header. Shift-Up/Down renumbers the section it leaves
+than a glance at the header. The header ends, dim, with the build that
+is running (`v0.1.0 b815b01 · song 960df06`: savannah's version and git
+commit and the commit of the song it links, read once at start from
+`savannah --version --json`), and a yellow `rebuild` when the checkout has
+moved past the binaries. It is the savannah that started the board that is
+reported; the dash has no stamp of its own, and a savannah from before
+`--version` leaves the header without one. Shift-Up/Down renumbers the section it leaves
 and the one it lands in as 10, 20, 30, ... and runs `work move` only for
 the records whose place changed; the board redraws in the new order first
 and re-reads the records on its next tick, so a refusal from the CLI puts

@@ -69,7 +69,7 @@ func (m model) headerLine() string {
 	if attention > 0 {
 		deco = "   " + needStyle.Render(fmt.Sprintf("%d need you", attention))
 	}
-	return fmt.Sprintf("%s   %s   %s%s", headerStyle.Render("savannah  "+scope), counts, clock(), deco)
+	return fmt.Sprintf("%s   %s   %s%s%s", headerStyle.Render("savannah  "+scope), counts, clock(), deco, m.versionDeco())
 }
 
 // topLines is the top of the board: the header line given, a blank, the

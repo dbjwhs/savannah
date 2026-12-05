@@ -66,6 +66,8 @@ def main():
                 [i for i, c in enumerate(cmds) if c.endswith("hooks/install.py")] + \
                 [i for i, c in enumerate(cmds) if c.startswith("ln -sfn")]
         check(order == sorted(order), f"configure, then hook, then link ({cmds})")
+        said = [i for i, c in enumerate(cmds) if c == f"{here}/build/savannah --version"]
+        check(len(said) == 1 and said[0] > max(order), f"what was built is printed last, once ({cmds})")
         has_go = shutil.which("go") is not None
         check(any("--target dash" in c for c in cmds) == has_go,
               f"the board is built exactly when go is on PATH (go={has_go})")
