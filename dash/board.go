@@ -507,6 +507,11 @@ type panelContent struct {
 	left            func(w int) []string // the column's lines wrapped to w
 	rightTitle      string
 	right           func(w int) []string // nil: one column
+	// link puts hyperlinks around the ids in the head from rune linkFrom
+	// on. It runs after the head is cut to the width: a link cut with the
+	// text would lose its closing sequence and underline the whole panel.
+	link     func(string) string
+	linkFrom int
 }
 
 // panelLines renders the detail panel for the highlighted row in exactly h
@@ -553,11 +558,15 @@ func (m model) workPanel(r row, now time.Time) panelContent {
 	s := r.s
 	rec, hasRec := m.recordOf(s.Work)
 	polling := isPolling(s, rec)
-	c := panelContent{name: s.Work, head: m.workHead(s, rec, hasRec, polling), rightTitle: "LAST REPLY"}
+	head, linkFrom := m.workHead(s, rec, hasRec, polling)
+	c := panelContent{name: s.Work, head: head, rightTitle: "LAST REPLY",
+		link: func(cell string) string { return linkify(cell, s) }, linkFrom: linkFrom}
 	if s.WorkTitle != "" {
 		// The title leads; the name follows, since it is what the CLI takes.
 		c.name = s.WorkTitle
-		c.head = "   " + s.Work + c.head
+		lead := "   " + s.Work
+		c.head = lead + c.head
+		c.linkFrom += runeLen(lead)
 	}
 	if rec.status.have {
 		c.status = statusLine(rec.status, polling, now.Unix())
@@ -593,11 +602,14 @@ func (m model) workPanel(r row, now time.Time) panelContent {
 
 // workHead is what follows a work session's name on the panel's first
 // line: its directory, ticket, branch, tab, how it came to be and where it
-// sits, then what it is doing.
-func (m model) workHead(s session, rec workRecord, hasRec, polling bool) string {
-	head := "   " + tilde(s.Project, m.home)
+// sits, then what it is doing. The text is plain; linkFrom is the rune the
+// ticket starts at (the directory before it may hold the same id), for
+// renderPanel to put the links on after cutting.
+func (m model) workHead(s session, rec workRecord, hasRec, polling bool) (head string, linkFrom int) {
+	head = "   " + tilde(s.Project, m.home)
+	linkFrom = runeLen(head)
 	if s.Ticket != "" {
-		head += "   " + linkify(s.Ticket, s)
+		head += "   " + s.Ticket
 	}
 	if hasRec {
 		if rec.Branch != "" {
@@ -614,9 +626,9 @@ func (m model) workHead(s session, rec workRecord, hasRec, polling bool) string 
 		}
 	}
 	if polling {
-		return head + "   polling"
+		return head + "   polling", linkFrom
 	}
-	return head + "   " + sessionDetail(s)
+	return head + "   " + sessionDetail(s), linkFrom
 }
 
 // plainPanel is the panel for a plain tab: no record, so no notes and no
@@ -646,8 +658,13 @@ func (m model) plainPanel(r row) panelContent {
 // then the columns side by side from twoColWidth on, else one under the
 // other; each column keeps its end (tailFit).
 func renderPanel(c panelContent, w, h int) []string {
+	head := []rune(trunc(c.head, w-runeLen(trunc(c.name, w))))
+	headText := string(head)
+	if c.link != nil && c.linkFrom <= len(head) {
+		headText = string(head[:c.linkFrom]) + c.link(string(head[c.linkFrom:]))
+	}
 	out := []string{
-		headerStyle.Render(trunc(c.name, w)) + trunc(c.head, w-runeLen(trunc(c.name, w))),
+		headerStyle.Render(trunc(c.name, w)) + headText,
 		trunc(c.prompt, w),
 	}
 	if c.status != "" {

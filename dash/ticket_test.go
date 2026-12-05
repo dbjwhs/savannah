@@ -281,3 +281,34 @@ func TestTicketColumn(t *testing.T) {
 		t.Errorf("the panel head should carry the ticket:\n%s", out)
 	}
 }
+
+// The panel's head is cut to the width before its links go on: a link cut
+// with the text loses its closing sequence, and the terminal then draws
+// everything after it (the whole panel) as one underlined link.
+func TestPanelHeadLinksSurviveTheCut(t *testing.T) {
+	s := session{TicketID: "CP-11610", TicketURL: "https://jira.example/browse/CP-11610",
+		PR: "PR-2402", PRURL: "https://github.com/x/zfs/pull/2402"}
+	link := func(cell string) string { return linkify(cell, s) }
+	head := "   ~/ng/zfs-CP-11610   CP-11610 PR-2402   main   done"
+	from := runeLen("   ~/ng/zfs-CP-11610")
+	c := panelContent{name: "x", head: head, prompt: "p", leftTitle: "NOTES",
+		left: func(int) []string { return nil }, link: link, linkFrom: from}
+	open, shut := "\x1b]8;;http", "\x1b]8;;\x1b\\"
+	for w := 1; w <= runeLen(head)+4; w++ {
+		line := renderPanel(c, w, 6)[0]
+		if strings.Count(line, open) != strings.Count(line, shut) {
+			t.Fatalf("width %d leaves a link open: %q", w, line)
+		}
+		if strings.Contains(line, "zfs-"+open) || strings.Contains(line, "zfs-\x1b") {
+			t.Fatalf("width %d linked the id inside the directory: %q", w, line)
+		}
+	}
+	full := renderPanel(c, 120, 6)[0]
+	if !strings.Contains(full, osc8("CP-11610", s.TicketURL)) || !strings.Contains(full, osc8("PR-2402", s.PRURL)) {
+		t.Errorf("an uncut head carries both links: %q", full)
+	}
+	cut := renderPanel(c, 1+from+3+len("CP-11610 P"), 6)[0]
+	if !strings.Contains(cut, osc8("CP-11610", s.TicketURL)) || !strings.HasSuffix(cut, " P") {
+		t.Errorf("a cut PR id stays plain text beside the whole ticket link: %q", cut)
+	}
+}
