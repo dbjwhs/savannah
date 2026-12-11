@@ -42,8 +42,8 @@ bool stale(const VersionReport& r);
 bool off_pin(const VersionReport& r);
 
 // Two lines, and a third when stale:
-//   savannah 0.1.0 (b815b01, 2026-12-04)
-//   song     1.0.0 (960df06, 2026-12-04)   CI pin: 960df06
+//   savannah 0.2.0 (675b27c, 2026-12-10)
+//   song     1.0.1 (fe4917e, 2026-12-10)   CI pin: fe4917e
 std::string version_text(const VersionReport& r);
 
 // One JSON object on one line: {"savannah":{...},"song":{...},

@@ -5,7 +5,7 @@
 // commit of the song it links, and whether the checkout has moved since the
 // binaries were built. The header ends with the short form, dim:
 //
-//	v0.1.0 b815b01 · song 1.0.0 960df06
+//	v0.2.0 675b27c · song 1.0.1 fe4917e
 //
 // with "-dirty" after a commit built from changed files and a yellow
 // "rebuild" when the checkout is newer than the build (the Python tools run

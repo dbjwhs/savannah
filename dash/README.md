@@ -156,7 +156,7 @@ done, idle). Attention never reorders a named row: a session that needs
 you keeps its place and gets the glyph, the colour and the "N need you"
 count instead, because a row that jumps while you reach for it is worse
 than a glance at the header. The header ends, dim, with the build that
-is running (`v0.1.0 b815b01 · song 1.0.0 960df06`: savannah's version and git
+is running (`v0.2.0 675b27c · song 1.0.1 fe4917e`: savannah's version and git
 commit and the version and commit of the song it links, read once at start from
 `savannah --version --json`), and a yellow `rebuild` when the checkout has
 moved past the binaries. It is the savannah that started the board that is

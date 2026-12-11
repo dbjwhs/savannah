@@ -18,6 +18,13 @@ RPC framework by the same author, stock Claude Code joins through a
 stdlib-only MCP shim (no fork, no broker, no cloud relay), and every code
 path runs in tests against a fake agent, so the suite spends zero tokens.
 
+**Version 0.2.0, 12/10/2026.** The number moved from 0.1.0 because the
+author has been daily driving savannah at work for a few weeks now: the
+board, the work sessions and their notes are how the day's Claude Code tabs
+get run. It is still 0.x on purpose. The record formats, the `work` verbs and
+the board's keys still change, and the mesh half has had far less daily use
+than the board.
+
 **song and savannah:** [song](https://github.com/dbjwhs/song) is the RPC
 framework (IDL compiler, binary wire protocol, streaming, mDNS discovery,
 HMAC); savannah is its first real workload, and the 22 song bugs and gaps
@@ -307,14 +314,16 @@ ctest --test-dir build --output-on-failure
 
 ```bash
 savannah --version
-# savannah 0.1.0 (b815b01, 2026-12-04)
-# song     1.0.0 (960df06, 2026-12-04)   CI pin: 960df06
+# savannah 0.2.0 (675b27c, 2026-12-10)
+# song     1.0.1 (fe4917e, 2026-12-10)   CI pin: fe4917e
 savannah --version --json    # the same as one object, for a script
 ```
 
 Each line is a version number and the git commit that piece was built
 from, with the commit's date. The numbers do not move per change; the
-commits are what tell two builds apart. Both stamps are read on every
+commits are what tell two builds apart. A number moves when a release
+means something (0.2.0, tagged `v0.2.0`, is the first: a few weeks of
+daily use at work). Both stamps are read on every
 build, not at configure time, so a pull followed by `./install.sh` is
 always reported right. The song line comes from the `libsong.a` this
 binary links (`song::build_info()`), so it is the song actually in use,
@@ -322,16 +331,16 @@ whatever the song checkout has moved to since. `-dirty` after a commit
 means tracked files differed from it when it was built. `CI pin` is the
 song commit CI tests against (`SONG_REF`); when the linked song is another
 one the line says so. `./install.sh` prints the report as its last step,
-the board's header ends with the short form (`v0.1.0 b815b01 · song
-1.0.0 960df06`), and the board writes it to the log once at start.
+the board's header ends with the short form (`v0.2.0 675b27c · song
+1.0.1 fe4917e`), and the board writes it to the log once at start.
 
 `work/`, `hooks/` and `shim/` are Python run straight from the checkout,
 so they are always what is on disk and carry no stamp. When the checkout
 has moved past the commit the binaries were built from, `--version` adds a
 note saying so and the board's header says `rebuild`.
 
-What it does not do: bump the version number (0.1.0 until a release means
-something), report a commit for a build made outside a git checkout (`no
+What it does not do: bump the version number per change (the commit does
+that), report a commit for a build made outside a git checkout (`no
 git commit`), notice uncommitted changes made after the build, or tell you
 what a peer node is running (`savannah info <node>` does not carry it).
 `savannahd` has no `--version` of its own; it is built in the same step

@@ -79,13 +79,13 @@ static void test_json() {
 // This very build: a version always; the song stamp is the linked library's.
 static void test_this_build() {
     const VersionReport r = version_report();
-    CHECK(std::string(r.self.version) == "0.1.0");
+    CHECK(std::string(r.self.version) == "0.2.0");
     CHECK(std::string(r.song.version) == song::build_info().version);
     CHECK(std::string(r.song.commit) == song::build_info().commit);
     CHECK(!r.source_dir.empty());
     CHECK(checkout_commit("/nonexistent/savannah-test-dir").empty());
     CHECK(checkout_commit("").empty());
-    CHECK(version_text(r).rfind("savannah 0.1.0 (", 0) == 0);
+    CHECK(version_text(r).rfind("savannah 0.2.0 (", 0) == 0);
 }
 
 int main() {

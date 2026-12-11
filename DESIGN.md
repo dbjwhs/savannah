@@ -1369,3 +1369,36 @@ produced it, and neither binary printed anything.
    built CLI: `--version`, `--json`, `version`, a bad flag),
    `test_install.py` (the report is the last step, once),
    `dash/version_test.go` (the header).
+
+### 12/10/2026 (savannah 0.2.0, song 1.0.1)
+
+The owner has been daily driving savannah at work for a few weeks and
+asked for the number to say so.
+
+1. **0.2.0, not 1.0.** 0.1.0 was the number the project started with. The
+   board, the work sessions and their notes now run a working day, which
+   is a release that means something. 1.0 would promise that the record
+   formats, the `work` verbs, the `--json` shapes and the board's keys hold
+   still, and they do not yet; the mesh half has also had far less daily
+   use than the board.
+2. **Tagged.** `v0.2.0` in git, the first tag. The 12/4 entry rejected
+   tags as the way to tell builds apart, and that stands: the commit in
+   `--version` does that. The tag is a named point to go back to.
+3. **What moves the number from here.** Patch for fixes only; minor for a
+   new verb or key, or a change to a record or a `--json` shape; 1.0 when
+   a change to one of those would be a breakage worth a major number.
+   Nobody is held to this by a test.
+4. **One number.** The board, the Python tools and the daemon carry
+   savannah's number; none has its own. The shim's MCP `serverInfo`
+   version is a protocol field and was left at 0.1.0.
+5. **song 1.0.1 first.** song's Linux CI had hung for six hours on every
+   run since August: a discovery test leaked its forked service when a
+   connect threw, and ctest waited on the service's pipe. With the leak
+   fixed CI showed the failure under it, a same-name service restart
+   resolving the dead instance's port for about a second (a goodbye
+   record lingers that long, RFC 6762 10.1). `ServiceManager::connect`
+   now resolves again and retries for up to three seconds. The CI pin
+   moved to `fe4917e` in its own commit. Not fixed here: the savannah CLI
+   resolves a node itself (`discover_one` in `cli/savannah_main.cpp`), not
+   through `ServiceManager::connect`, so it does not get the retry and can
+   still be refused for about a second after a `savannahd --mdns` restart.
