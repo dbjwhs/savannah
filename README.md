@@ -3,7 +3,7 @@
 [![CI](https://github.com/dbjwhs/savannah/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dbjwhs/savannah/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)
-![song pinned in CI](https://img.shields.io/badge/song-960df06-lightgrey.svg)
+![song pinned in CI](https://img.shields.io/badge/song-fe4917e-lightgrey.svg)
 
 savannah is a Claude-to-Claude agent mesh for a LAN, plus a terminal board
 for the Claude Code sessions on your own machine. Every machine runs
@@ -66,8 +66,8 @@ hello savannah
 (The cost and duration are fake-claude's canned trailer, not a measurement.)
 `ctest` should report 17 suites passed and 2 skipped: `test_live_schema` and
 `test_mdns` are opt-in, see "Tests and CI". The clone above takes song's
-`main`; CI pins song at `960df06`, so if a newer song ever breaks the build,
-`git -C song checkout 960df06` and build song again. The board and the
+`main`; CI pins song at `fe4917e`, so if a newer song ever breaks the build,
+`git -C song checkout fe4917e` and build song again. The board and the
 installer are under "Build".
 
 **See it as pictures:** [How savannah works](https://dbjwhs.github.io/savannah/how-savannah-works.html)
@@ -189,7 +189,7 @@ suite starts; ctest does not label them.
 **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and every
 pull request, on `ubuntu-latest` and `macos-latest`:
 
-- checks out song beside savannah at a pinned commit (`960df06`), builds
+- checks out song beside savannah at a pinned commit (`fe4917e`), builds
   `libsong.a` and `songc`, and caches them per runner image and pin;
 - builds savannah with `-Wall -Wextra -Werror`, and the Go dash;
 - runs all of ctest against `fake-claude` and the other fakes, then `go vet`
