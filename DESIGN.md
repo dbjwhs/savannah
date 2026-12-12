@@ -1402,3 +1402,36 @@ asked for the number to say so.
    resolves a node itself (`discover_one` in `cli/savannah_main.cpp`), not
    through `ServiceManager::connect`, so it does not get the retry and can
    still be refused for about a second after a `savannahd --mdns` restart.
+
+### 12/11/2026 (a row leaves red when its prompt is answered)
+
+Owner report from the work machine: a row turned red for a permission
+prompt, the prompt was approved, Claude went back to work, and the row was
+still red minutes later.
+
+1. **Cause.** The hook heard five events. A notification set `waiting`;
+   answering the prompt fires none of the five, so nothing moved the state
+   until Stop.
+2. **Fix.** Three more events. `PermissionRequest` fires when Claude asks
+   and names the tool (and the subagent, by `agent_id`); the hook remembers
+   it. `PostToolUse` or `PostToolUseFailure` for that tool in that thread
+   means the prompt was answered and the tool ran: `working`.
+3. **Why match the tool, not any tool event.** Tools run in parallel and
+   subagents run beside the main thread. Another tool finishing while a
+   prompt is still up must not turn the row green: the notification is not
+   sent twice, so a wrongly cleared row would hide a prompt for good. A
+   row that stays red too long is the cheaper mistake.
+4. **Nothing written when nothing changed.** These fire on every tool
+   call. A tool event that changes no state leaves the file alone,
+   `updated` included, because the board's polling rule compares
+   `updated` with `status.json` and a `work status` call is itself a tool
+   call. It never creates a file either.
+5. **Limits.** A denied prompt fires no event (Claude Code's
+   `PermissionDenied` is for its auto-mode classifier only), so that row
+   stays red until the turn ends or the tool next runs. Two calls of the
+   same tool in the same thread, one allowed and one prompting, cannot be
+   told apart (`PermissionRequest` carries no tool use id): the allowed
+   one finishing clears the row. A session already open keeps the hooks it
+   started with. The hook now runs once per tool call, a Python start each
+   time. Not verified against a live prompt on the work machine, only
+   against the documented event shapes in `test_hook.py`.

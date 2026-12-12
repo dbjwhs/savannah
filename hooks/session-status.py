@@ -25,6 +25,23 @@
 #   done     Stop                  finished responding; ready for your read
 #   (file removed on SessionEnd)
 #
+# Leaving waiting. Answering a permission prompt fires none of the events
+# above, so a row stayed red until the whole turn stopped. Three tool events
+# close that gap and do nothing else:
+#   PermissionRequest     fires the moment Claude asks; it names the tool
+#                         (and the subagent, when one asked). Remembered as
+#                         pending_tool / pending_agent, state untouched.
+#   PostToolUse           the tool ran, so its prompt was answered: a waiting
+#   PostToolUseFailure    session goes back to working. Only for the tool
+#                         that was asked about, in the thread that asked:
+#                         another tool finishing beside a prompt that is still
+#                         up must not turn the row green. With no remembered
+#                         tool (an older Claude Code, a question dialog) any
+#                         tool finishing in the main thread counts.
+# A tool event that changes nothing writes nothing, not even the timestamp:
+# these fire on every tool call, and the board reads `updated` as the last
+# time the STATE moved (its polling rule compares it with status.json).
+#
 # Terminal identity (ITERM_SESSION_ID, TMUX_PANE, ...) is captured from the
 # hook's environment so the dash can jump you to the right tab. Two more
 # fields help you remember what a tab was doing: transcript_path (where Claude
@@ -90,15 +107,23 @@ except Exception:  # noqa: BLE001 - no log is fine, a failed hook is not
         pass
 
 
-# Event -> state. Events not listed here (tool hooks, etc.) refresh the
-# timestamp without changing state, so an optional PostToolUse heartbeat can
-# keep a busy session's age fresh without overriding a pending "waiting".
+# Event -> state. Events not listed here refresh the timestamp without
+# changing state; the tool events (TOOL_EVENTS) take their own path,
+# apply_tool_event, and usually write nothing at all.
 EVENT_STATE = {
     "SessionStart": "idle",
     "UserPromptSubmit": "working",
     "Notification": "waiting",
     "Stop": "done",
 }
+
+
+# The tool events: see "Leaving waiting" at the top.
+TOOL_DONE_EVENTS = ("PostToolUse", "PostToolUseFailure")
+TOOL_EVENTS = ("PermissionRequest",) + TOOL_DONE_EVENTS
+# A remembered permission request older than this is not the one a
+# notification is about (the notification follows its request by seconds).
+PENDING_MAX_AGE = 60
 
 
 def sessions_dir():
@@ -336,7 +361,10 @@ def load_record(path):
     return record if isinstance(record, dict) else {}
 
 
-def apply_event(record, event, name):
+PENDING_FIELDS = ("pending_tool", "pending_agent", "pending_at")
+
+
+def apply_event(record, event, name, now=0):
     """What event (its hook_event_name is name) changes in record: the
     transcript path, the last prompt, the state, the notification message
     and type. Pure: reads nothing but its arguments, so the rules can be
@@ -383,14 +411,67 @@ def apply_event(record, event, name):
         record["message"] = (event.get("notification_message")
                              or event.get("message") or "needs attention")
         record["notify_type"] = notify_type
+        # The permission request this notification is about came seconds
+        # ago. An older one (a prompt answered before any notification, then
+        # denied, so no tool event ever cleared it) is not it.
+        at = record.get("pending_at")
+        if not isinstance(at, int) or now - at > PENDING_MAX_AGE:
+            for k in PENDING_FIELDS:
+                record.pop(k, None)
     else:
-        # Any non-notification event clears the message and the type.
+        # Any non-notification event clears the message and the type, and a
+        # state-setting one the remembered permission request.
+        if name in EVENT_STATE:
+            for k in PENDING_FIELDS:
+                record.pop(k, None)
         if name in EVENT_STATE:
             record["state"] = EVENT_STATE[name]
         record.setdefault("state", "working")
         record["message"] = ""
         record["notify_type"] = ""
     return record
+
+
+def event_text(event, key):
+    v = event.get(key)
+    return v if isinstance(v, str) else ""
+
+
+def apply_tool_event(record, event, name, now):
+    """What a tool event changes in record: "" for nothing (the caller then
+    writes nothing), "pending" when only the remembered permission request
+    moved (written, `updated` left alone), "working" when a waiting session
+    went back to work. Pure, like apply_event."""
+    tool = event_text(event, "tool_name")
+    agent = event_text(event, "agent_id")  # "" is the main thread
+    if name == "PermissionRequest":
+        if not tool:
+            return ""
+        record["pending_tool"] = tool
+        record["pending_agent"] = agent
+        record["pending_at"] = now
+        return "pending"
+
+    pending = record.get("pending_tool")
+    if not isinstance(pending, str):
+        pending = ""
+    if pending:
+        mine = tool == pending and agent == (record.get("pending_agent") or "")
+    else:
+        mine = not agent
+    if not mine:
+        return ""
+    waiting = record.get("state") == "waiting" and record.get("notify_type") != "idle_prompt"
+    if not pending and not waiting:
+        return ""
+    for k in PENDING_FIELDS:
+        record.pop(k, None)
+    if not waiting:
+        return "pending"
+    record["state"] = "working"
+    record["message"] = ""
+    record["notify_type"] = ""
+    return "working"
 
 
 def emit_work_context(record, sid):
@@ -450,6 +531,28 @@ def run():
         log_debug("event", event=name, session=sid, cwd=event.get("cwd") or "", file=path, removed=True)
         return 0
 
+    if name in TOOL_EVENTS:
+        # Fires on every tool call: only ever touches a file that exists, and
+        # writes only when something changed.
+        record = load_record(path)
+        if not record:
+            return 0
+        now = int(time.time())
+        change = apply_tool_event(record, event, name, now)
+        if not change:
+            return 0
+        if change == "working":
+            record["updated"] = now
+        try:
+            atomic_write(path, record)
+        except OSError as e:
+            log_warn("session file not written", session=sid, file=path, error=e.strerror or str(e))
+            return 0
+        if change == "working":
+            log_debug("event", event=name, session=sid, state="working", file=path,
+                      tool=event_text(event, "tool_name"), was="waiting")
+        return 0
+
     # What only this process knows (the clock, the directory, the Claude Code
     # pid, the terminal) is stamped here; what the event says is apply_event.
     record = load_record(path)
@@ -465,7 +568,7 @@ def run():
     record.update(ident)
     if not any(record.get(k) for k in IDENTITY_FIELDS):
         follow_viewer(record, directory, sid, pid)
-    apply_event(record, event, name)
+    apply_event(record, event, name, record["updated"])
 
     written = True
     try:

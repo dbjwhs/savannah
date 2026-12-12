@@ -17,7 +17,10 @@ import shutil
 import sys
 import time
 
-EVENTS = ["SessionStart", "UserPromptSubmit", "Notification", "Stop", "SessionEnd"]
+EVENTS = ["SessionStart", "UserPromptSubmit", "Notification", "Stop", "SessionEnd",
+          # The three that take a session out of "waiting" once its permission
+          # prompt is answered (session-status.py, "Leaving waiting").
+          "PermissionRequest", "PostToolUse", "PostToolUseFailure"]
 # Events that do not support a matcher field (see Claude Code hooks reference).
 NO_MATCHER = {"UserPromptSubmit", "Stop"}
 

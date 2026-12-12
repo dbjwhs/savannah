@@ -668,6 +668,12 @@ file under its path has been swapped. Nothing here is stdlib-external:
   a session with no transcript shows its record and notes only. `a` on that
   screen keeps the screen up while the CLI waits, so you do not see the
   rows change colour as you do with Ctrl-A.
+- A red row goes back to working when the tool its prompt asked about
+  has run (the hook hears `PostToolUse` or `PostToolUseFailure` for the
+  tool named by `PermissionRequest`, in the thread that asked). A prompt
+  you deny fires nothing, so the row stays red until the turn ends or that
+  tool next runs. A session opened before the hook learned these events
+  keeps its old hooks until it is restarted.
 - Ctrl-A asks only the tabs whose hook state is idle or done. A Claude at
   a question of its own (no Notification fires for AskUserQuestion) reads
   as done and is asked anyway; the board cannot see inside the tab. The

@@ -558,6 +558,15 @@ of its Claude: idle, working, waiting, done or offline. A row is joined to
 its live Claude Code session through the hook files (`hooks/`) by worktree
 path at read time.
 
+A row goes red (waiting) when its Claude puts up a permission prompt or a
+question, and back to working when the tool you approved has run. That
+second half needs the hook listening to three tool events
+(`PermissionRequest`, `PostToolUse`, `PostToolUseFailure`), which
+`./install.sh` or `python3 hooks/install.py` adds; a Claude Code session
+that was already open keeps the hooks it started with, so it shows the fix
+after a restart. What it does not do: a prompt you deny fires no event, so
+that row stays red until the turn ends or the same tool next runs.
+
 | Key | What it does |
 |-----|--------------|
 | Enter | Open or focus the row's tab. With text typed, send that text to its Claude pane. |

@@ -211,6 +211,113 @@ def test_session_states(h):
     check(not h.exists("s1"), "second SessionEnd is harmless")
 
 
+def test_leaving_waiting(h):
+    """A permission prompt that was answered: the tool it asked about
+    finishing takes the session back to working, and nothing else does."""
+    def ev(name, **kv):
+        e = {"session_id": "w1", "hook_event_name": name, "cwd": "/home/u/proj"}
+        e.update(kv)
+        return e
+
+    def ask(tool, **kv):
+        h.fire(ev("PermissionRequest", tool_name=tool, **kv))
+        h.fire(ev("Notification", notification_type="permission_prompt",
+                  message="Claude needs your permission"))
+
+    # A tool event for a session with no file writes none.
+    h.fire(ev("PostToolUse", tool_name="Bash"))
+    check(not h.exists("w1"), "a tool event never creates a session file")
+
+    h.fire(ev("UserPromptSubmit", prompt="go"))
+    r = h.load("w1")
+    stamp = r["updated"]
+    # A tool finishing in a working session changes nothing, not even the
+    # timestamp (the board's polling rule reads it).
+    with open(os.path.join(h.workdir, "w1.json")) as f:
+        before = f.read()
+    h.fire(ev("PostToolUse", tool_name="Read"))
+    with open(os.path.join(h.workdir, "w1.json")) as f:
+        check(f.read() == before, "a tool event that changes nothing writes nothing")
+
+    # The prompt: the request names the tool, the notification turns it red.
+    ask("Bash")
+    r = h.load("w1")
+    check(r["state"] == "waiting" and r["pending_tool"] == "Bash" and r["pending_agent"] == "",
+          f"the permission request is remembered through the notification ({r})")
+    # Another tool finishing beside the prompt leaves it red, and so does the
+    # same tool finishing inside a subagent.
+    h.fire(ev("PostToolUse", tool_name="Read"))
+    check(h.load("w1")["state"] == "waiting", "another tool finishing keeps waiting")
+    h.fire(ev("PostToolUse", tool_name="Bash", agent_id="a1", agent_type="Explore"))
+    check(h.load("w1")["state"] == "waiting", "a subagent's tool finishing keeps waiting")
+    # The idle nudge over the prompt keeps it too (as before).
+    h.fire(ev("Notification", notification_type="idle_prompt"))
+    check(h.load("w1")["state"] == "waiting", "the idle nudge keeps a real prompt")
+    # The asked-about tool finishes: approved, back to work.
+    h.fire(ev("PostToolUse", tool_name="Bash"))
+    r = h.load("w1")
+    check(r["state"] == "working" and r["message"] == "" and r["notify_type"] == "",
+          f"the approved tool finishing -> working ({r})")
+    check("pending_tool" not in r and "pending_at" not in r, "the remembered request is dropped")
+    check(r["updated"] >= stamp, "leaving waiting stamps the time")
+    check(r["last_prompt"] == "go", "last_prompt kept")
+
+    # A tool that ran and failed was approved all the same.
+    ask("Edit")
+    h.fire(ev("PostToolUseFailure", tool_name="Edit", error="boom"))
+    check(h.load("w1")["state"] == "working", "PostToolUseFailure of the asked tool -> working")
+
+    # A subagent asked: only that subagent's tool clears it.
+    ask("Bash", agent_id="a1")
+    h.fire(ev("PostToolUse", tool_name="Bash"))
+    check(h.load("w1")["state"] == "waiting", "the main thread's tool does not answer a subagent's prompt")
+    h.fire(ev("PostToolUse", tool_name="Bash", agent_id="a2"))
+    check(h.load("w1")["state"] == "waiting", "nor does another subagent's")
+    h.fire(ev("PostToolUse", tool_name="Bash", agent_id="a1"))
+    check(h.load("w1")["state"] == "working", "the asking subagent's tool does")
+
+    # No request seen (a question dialog, an older Claude Code): any tool
+    # finishing in the main thread counts, a subagent's does not.
+    h.fire(ev("Notification", notification_type="elicitation_dialog", message="a question"))
+    h.fire(ev("PostToolUse", tool_name="Read", agent_id="a1"))
+    check(h.load("w1")["state"] == "waiting", "no request: a subagent's tool keeps waiting")
+    h.fire(ev("PostToolUse", tool_name="Read"))
+    check(h.load("w1")["state"] == "working", "no request: a main thread tool -> working")
+
+    # Approved before any notification: the request is forgotten quietly,
+    # the state and the timestamp stay.
+    stamp = h.load("w1")["updated"]
+    h.fire(ev("PermissionRequest", tool_name="Write"))
+    r = h.load("w1")
+    check(r["state"] == "working" and r["pending_tool"] == "Write" and r["updated"] == stamp,
+          "a request alone changes neither state nor timestamp")
+    h.fire(ev("PostToolUse", tool_name="Write"))
+    r = h.load("w1")
+    check("pending_tool" not in r and r["state"] == "working" and r["updated"] == stamp,
+          "its tool finishing forgets it, nothing else moves")
+
+    # A stale request (denied long ago, so no tool event cleared it) is not
+    # what a later notification is about.
+    h.fire(ev("PermissionRequest", tool_name="Bash"))
+    r = h.load("w1")
+    r["pending_at"] -= 600
+    with open(os.path.join(h.workdir, "w1.json"), "w") as f:
+        json.dump(r, f)
+    h.fire(ev("Notification", notification_type="elicitation_dialog", message="a question"))
+    check("pending_tool" not in h.load("w1"), "a stale request is dropped by the notification")
+    h.fire(ev("PostToolUse", tool_name="Read"))
+    check(h.load("w1")["state"] == "working", "so any main thread tool clears it")
+
+    # Denied: nothing fires, it stays red until the turn stops. Stated limit.
+    ask("Bash")
+    h.fire(ev("PostToolUse", tool_name="Read"))
+    check(h.load("w1")["state"] == "waiting", "a denied prompt stays waiting through other tools")
+    h.fire(ev("Stop"))
+    r = h.load("w1")
+    check(r["state"] == "done" and "pending_tool" not in r, "Stop ends it and forgets the request")
+    h.fire(ev("SessionEnd"))
+
+
 def test_session_end_owner(h):
     """SessionEnd from a second process with the same session id (the
     conversation resumed in another tab) leaves the first one's file."""
@@ -504,6 +611,7 @@ def test_log(h):
 # The sections, in the order they must run (see HookHarness).
 SECTIONS = (
     test_session_states,
+    test_leaving_waiting,
     test_session_end_owner,
     test_unusable_input,
     test_steady_project,
